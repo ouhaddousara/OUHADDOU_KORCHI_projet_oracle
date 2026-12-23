@@ -1,0 +1,519 @@
+host_cpu_load_pct_before: 26
+################ TRIAL 4 - R3_3MOIS
+SANS elapsed ms per run: 59.17 60.17 55.66 60.65 58.87 67.76 61.55 56.52 65.06 56.97 56.63 54.54 76.42 56.52 54.28 58.62 74.19 60.10 55.94 57.56 54.59
+SANS MEDIAN_MS=58.62 MIN_MS=54.28 MAX_MS=76.42 RUNS_WITH_TEMP=0/21 CONSISTENT_GETS=2712 ROWS_RETURNED=10
+AVEC elapsed ms per run: 52.15 66.78 54.50 56.99 56.18 54.49 54.86 61.46 54.53 54.25 53.69 50.86 81.81 57.67 53.59 57.48 55.91 52.58 55.07 58.04 68.22
+AVEC MEDIAN_MS=55.07 MIN_MS=50.86 MAX_MS=81.81 RUNS_WITH_TEMP=0/21 CONSISTENT_GETS=2006 ROWS_RETURNED=10
+
+--- Plan A4E4_PSANS_R3_3MOIS
+SQL_ID  98rx80x5vkvsz, child number 0
+-------------------------------------
+SELECT /*+ GATHER_PLAN_STATISTICS */ /* A4E4_PSANS_R3_3MOIS */
+p.id_produit, p.nom, SUM(l.quantite) AS quantite_totale FROM commandes
+c JOIN lignes_commande l ON l.id_commande = c.id_commande JOIN produits
+p ON p.id_produit = l.id_produit WHERE c.date_commande >= :date_debut
+AND c.date_commande <  :date_fin   AND c.statut <> 'ANNULEE' GROUP BY
+p.id_produit, p.nom ORDER BY quantite_totale DESC, p.id_produit FETCH
+FIRST 10 ROWS ONLY
+Plan hash value: 1475789711
+----------------------------------------------------------------------------------------------------------------------------------
+| Id  | Operation                 | Name            | Starts | E-Rows | A-Rows |   A-Time   | Buffers |  OMem |  1Mem | Used-Mem |
+----------------------------------------------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT          |                 |      1 |        |     10 |00:00:00.06 |    2712 |       |       |          |
+|*  1 |  COUNT STOPKEY            |                 |      1 |        |     10 |00:00:00.06 |    2712 |       |       |          |
+|   2 |   VIEW                    |                 |      1 |   5000 |     10 |00:00:00.06 |    2712 |       |       |          |
+|*  3 |    SORT ORDER BY STOPKEY  |                 |      1 |   5000 |     10 |00:00:00.06 |    2712 |  2048 |  2048 | 2048  (0)|
+|*  4 |     HASH JOIN             |                 |      1 |   5000 |   4971 |00:00:00.06 |    2712 |  1922K|  1922K| 1647K (0)|
+|   5 |      VIEW                 | VW_GBC_11       |      1 |   5000 |   4971 |00:00:00.05 |    2682 |       |       |          |
+|   6 |       HASH GROUP BY       |                 |      1 |   5000 |   4971 |00:00:00.05 |    2682 |  1285K|  1285K| 1559K (0)|
+|*  7 |        FILTER             |                 |      1 |        |  94919 |00:00:00.05 |    2682 |       |       |          |
+|*  8 |         HASH JOIN         |                 |      1 |  60580 |  94919 |00:00:00.05 |    2682 |  3401K|  3201K| 2714K (0)|
+|*  9 |          TABLE ACCESS FULL| COMMANDES       |      1 |  20137 |  31258 |00:00:00.01 |     853 |       |       |          |
+|* 10 |          TABLE ACCESS FULL| LIGNES_COMMANDE |      1 |    607K|    607K|00:00:00.03 |    1829 |       |       |          |
+|  11 |      TABLE ACCESS FULL    | PRODUITS        |      1 |   5000 |   5000 |00:00:00.01 |      30 |       |       |          |
+----------------------------------------------------------------------------------------------------------------------------------
+Predicate Information (identified by operation id):
+---------------------------------------------------
+1 - filter(ROWNUM<=10)
+3 - filter(ROWNUM<=10)
+4 - access("P"."ID_PRODUIT"="ITEM_1")
+7 - filter(:DATE_FIN>:DATE_DEBUT)
+8 - access("L"."ID_COMMANDE"="C"."ID_COMMANDE")
+9 - filter(("C"."DATE_COMMANDE">=:DATE_DEBUT AND "C"."STATUT"<>'ANNULEE' AND "C"."DATE_COMMANDE"<:DATE_FIN))
+10 - filter(TRUNC("QUANTITE")>0)
+
+--- Plan A4E4_PAVEC_R3_3MOIS
+SQL_ID  0gaz72tpwcusm, child number 0
+-------------------------------------
+SELECT /*+ GATHER_PLAN_STATISTICS USE_INVISIBLE_INDEXES */ /*
+A4E4_PAVEC_R3_3MOIS */        p.id_produit, p.nom, SUM(l.quantite) AS
+quantite_totale FROM commandes c JOIN lignes_commande l ON
+l.id_commande = c.id_commande JOIN produits p ON p.id_produit =
+l.id_produit WHERE c.date_commande >= :date_debut   AND c.date_commande
+<  :date_fin   AND c.statut <> 'ANNULEE' GROUP BY p.id_produit, p.nom
+ORDER BY quantite_totale DESC, p.id_produit FETCH FIRST 10 ROWS ONLY
+Plan hash value: 1811958815
+-------------------------------------------------------------------------------------------------------------------------------------------
+| Id  | Operation                 | Name                     | Starts | E-Rows | A-Rows |   A-Time   | Buffers |  OMem |  1Mem | Used-Mem |
+-------------------------------------------------------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT          |                          |      1 |        |     10 |00:00:00.06 |    2006 |       |       |          |
+|*  1 |  COUNT STOPKEY            |                          |      1 |        |     10 |00:00:00.06 |    2006 |       |       |          |
+|   2 |   VIEW                    |                          |      1 |   5000 |     10 |00:00:00.06 |    2006 |       |       |          |
+|*  3 |    SORT ORDER BY STOPKEY  |                          |      1 |   5000 |     10 |00:00:00.06 |    2006 |  2048 |  2048 | 2048  (0)|
+|*  4 |     HASH JOIN             |                          |      1 |   5000 |   4971 |00:00:00.06 |    2006 |  1922K|  1922K| 1695K (0)|
+|   5 |      VIEW                 | VW_GBC_11                |      1 |   5000 |   4971 |00:00:00.06 |    1976 |       |       |          |
+|   6 |       HASH GROUP BY       |                          |      1 |   5000 |   4971 |00:00:00.06 |    1976 |  1285K|  1285K| 1581K (0)|
+|*  7 |        FILTER             |                          |      1 |        |  94919 |00:00:00.05 |    1976 |       |       |          |
+|*  8 |         HASH JOIN         |                          |      1 |  60580 |  94919 |00:00:00.05 |    1976 |  3401K|  3201K| 2679K (0)|
+|*  9 |          INDEX RANGE SCAN | IX_COMMANDES_DATE_STATUT |      1 |  20137 |  31258 |00:00:00.01 |     147 |       |       |          |
+|* 10 |          TABLE ACCESS FULL| LIGNES_COMMANDE          |      1 |    607K|    607K|00:00:00.03 |    1829 |       |       |          |
+|  11 |      TABLE ACCESS FULL    | PRODUITS                 |      1 |   5000 |   5000 |00:00:00.01 |      30 |       |       |          |
+-------------------------------------------------------------------------------------------------------------------------------------------
+Predicate Information (identified by operation id):
+---------------------------------------------------
+1 - filter(ROWNUM<=10)
+3 - filter(ROWNUM<=10)
+4 - access("P"."ID_PRODUIT"="ITEM_1")
+7 - filter(:DATE_FIN>:DATE_DEBUT)
+8 - access("L"."ID_COMMANDE"="C"."ID_COMMANDE")
+9 - access("C"."DATE_COMMANDE">=:DATE_DEBUT AND "C"."DATE_COMMANDE"<:DATE_FIN)
+filter("C"."STATUT"<>'ANNULEE')
+10 - filter(TRUNC("QUANTITE")>0)
+Hint Report (identified by operation id / Query Block Name / Object Alias):
+Total hints for statement: 1
+---------------------------------------------------------------------------
+0 -  STATEMENT
+-  USE_INVISIBLE_INDEXES
+Equivalence R3_3MOIS: rows=10/10 sans_minus_avec=0 avec_minus_sans=0 positions_differing=0
+
+################ TRIAL 4 - R1_GROS
+SANS elapsed ms per run: 7.81 0.30 0.34 0.33 0.31 0.25 0.25 0.28 0.26 0.27 0.23 0.36 0.24 0.27 0.27 0.27 0.29 0.31 0.32 0.25 0.26
+SANS MEDIAN_MS=0.27 MIN_MS=0.23 MAX_MS=7.81 RUNS_WITH_TEMP=0/21 CONSISTENT_GETS=121 ROWS_RETURNED=20
+AVEC elapsed ms per run: 8.69 0.31 0.43 0.29 0.31 0.29 0.40 0.27 0.28 0.26 0.21 0.30 0.27 0.32 0.32 0.37 0.29 0.35 0.29 0.38 0.27
+AVEC MEDIAN_MS=0.30 MIN_MS=0.21 MAX_MS=8.69 RUNS_WITH_TEMP=0/21 CONSISTENT_GETS=121 ROWS_RETURNED=20
+
+--- Plan A4E4_PSANS_R1_GROS
+SQL_ID  7bvwfmdun43cs, child number 0
+-------------------------------------
+SELECT /*+ GATHER_PLAN_STATISTICS */ /* A4E4_PSANS_R1_GROS */
+d.id_commande, d.date_commande, d.statut,        SUM(l.quantite *
+l.prix_unitaire) AS montant FROM (SELECT c.id_commande,
+c.date_commande, c.statut       FROM commandes c       WHERE
+c.id_client = :id_client         AND c.date_commande >= :date_debut
+AND c.date_commande <  :date_fin         AND EXISTS (SELECT 1 FROM
+lignes_commande e                     WHERE e.id_commande =
+c.id_commande)       ORDER BY c.date_commande DESC, c.id_commande DESC
+FETCH FIRST 20 ROWS ONLY) d JOIN lignes_commande l ON
+l.id_commande = d.id_commande GROUP BY d.id_commande, d.date_commande,
+d.statut ORDER BY d.date_commande DESC, d.id_commande DESC
+Plan hash value: 4208740991
+------------------------------------------------------------------------------------------------------------------------------------------------------
+| Id  | Operation                            | Name                     | Starts | E-Rows | A-Rows |   A-Time   | Buffers |  OMem |  1Mem | Used-Mem |
+------------------------------------------------------------------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT                     |                          |      1 |        |     20 |00:00:00.01 |     120 |       |       |          |
+|   1 |  SORT GROUP BY                       |                          |      1 |      1 |     20 |00:00:00.01 |     120 |  2048 |  2048 | 2048  (0)|
+|   2 |   NESTED LOOPS                       |                          |      1 |     21 |     71 |00:00:00.01 |     120 |       |       |          |
+|   3 |    NESTED LOOPS                      |                          |      1 |     21 |     71 |00:00:00.01 |     102 |       |       |          |
+|   4 |     VIEW                             |                          |      1 |      7 |     20 |00:00:00.01 |      60 |       |       |          |
+|*  5 |      COUNT STOPKEY                   |                          |      1 |        |     20 |00:00:00.01 |      60 |       |       |          |
+|   6 |       VIEW                           |                          |      1 |      7 |     20 |00:00:00.01 |      60 |       |       |          |
+|*  7 |        FILTER                        |                          |      1 |        |     20 |00:00:00.01 |      60 |       |       |          |
+|   8 |         NESTED LOOPS SEMI            |                          |      1 |      7 |     20 |00:00:00.01 |      60 |       |       |          |
+|   9 |          TABLE ACCESS BY INDEX ROWID | COMMANDES                |      1 |      7 |     20 |00:00:00.01 |      18 |       |       |          |
+|* 10 |           INDEX RANGE SCAN DESCENDING| IX_COMMANDES_CLIENT_DATE |      1 |      7 |     20 |00:00:00.01 |       3 |       |       |          |
+|* 11 |          INDEX RANGE SCAN            | PK_LIGNES_COMMANDE       |     20 |      3 |     20 |00:00:00.01 |      42 |       |       |          |
+|* 12 |     INDEX RANGE SCAN                 | PK_LIGNES_COMMANDE       |     20 |      3 |     71 |00:00:00.01 |      42 |       |       |          |
+|* 13 |    TABLE ACCESS BY INDEX ROWID       | LIGNES_COMMANDE          |     71 |      3 |     71 |00:00:00.01 |      18 |       |       |          |
+------------------------------------------------------------------------------------------------------------------------------------------------------
+Predicate Information (identified by operation id):
+---------------------------------------------------
+5 - filter(ROWNUM<=20)
+7 - filter(:DATE_FIN>:DATE_DEBUT)
+10 - access("C"."ID_CLIENT"=:ID_CLIENT AND "C"."DATE_COMMANDE"<:DATE_FIN AND "C"."DATE_COMMANDE">=:DATE_DEBUT)
+filter(("C"."DATE_COMMANDE"<:DATE_FIN AND "C"."DATE_COMMANDE">=:DATE_DEBUT))
+11 - access("E"."ID_COMMANDE"="C"."ID_COMMANDE")
+12 - access("L"."ID_COMMANDE"="D"."ID_COMMANDE")
+13 - filter(TRUNC("QUANTITE")>0)
+
+--- Plan A4E4_PAVEC_R1_GROS
+SQL_ID  8p6kqbcrmsk43, child number 0
+-------------------------------------
+SELECT /*+ GATHER_PLAN_STATISTICS USE_INVISIBLE_INDEXES */ /*
+A4E4_PAVEC_R1_GROS */        d.id_commande, d.date_commande, d.statut,
+SUM(l.quantite * l.prix_unitaire) AS montant FROM (SELECT
+c.id_commande, c.date_commande, c.statut       FROM commandes c
+WHERE c.id_client = :id_client         AND c.date_commande >=
+:date_debut         AND c.date_commande <  :date_fin         AND EXISTS
+(SELECT 1 FROM lignes_commande e                     WHERE
+e.id_commande = c.id_commande)       ORDER BY c.date_commande DESC,
+c.id_commande DESC       FETCH FIRST 20 ROWS ONLY) d JOIN
+lignes_commande l ON l.id_commande = d.id_commande GROUP BY
+d.id_commande, d.date_commande, d.statut ORDER BY d.date_commande DESC,
+d.id_commande DESC
+Plan hash value: 4208740991
+------------------------------------------------------------------------------------------------------------------------------------------------------
+| Id  | Operation                            | Name                     | Starts | E-Rows | A-Rows |   A-Time   | Buffers |  OMem |  1Mem | Used-Mem |
+------------------------------------------------------------------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT                     |                          |      1 |        |     20 |00:00:00.01 |     120 |       |       |          |
+|   1 |  SORT GROUP BY                       |                          |      1 |      1 |     20 |00:00:00.01 |     120 |  2048 |  2048 | 2048  (0)|
+|   2 |   NESTED LOOPS                       |                          |      1 |     21 |     71 |00:00:00.01 |     120 |       |       |          |
+|   3 |    NESTED LOOPS                      |                          |      1 |     21 |     71 |00:00:00.01 |     102 |       |       |          |
+|   4 |     VIEW                             |                          |      1 |      7 |     20 |00:00:00.01 |      60 |       |       |          |
+|*  5 |      COUNT STOPKEY                   |                          |      1 |        |     20 |00:00:00.01 |      60 |       |       |          |
+|   6 |       VIEW                           |                          |      1 |      7 |     20 |00:00:00.01 |      60 |       |       |          |
+|*  7 |        FILTER                        |                          |      1 |        |     20 |00:00:00.01 |      60 |       |       |          |
+|   8 |         NESTED LOOPS SEMI            |                          |      1 |      7 |     20 |00:00:00.01 |      60 |       |       |          |
+|   9 |          TABLE ACCESS BY INDEX ROWID | COMMANDES                |      1 |      7 |     20 |00:00:00.01 |      18 |       |       |          |
+|* 10 |           INDEX RANGE SCAN DESCENDING| IX_COMMANDES_CLIENT_DATE |      1 |      7 |     20 |00:00:00.01 |       3 |       |       |          |
+|* 11 |          INDEX RANGE SCAN            | PK_LIGNES_COMMANDE       |     20 |      3 |     20 |00:00:00.01 |      42 |       |       |          |
+|* 12 |     INDEX RANGE SCAN                 | PK_LIGNES_COMMANDE       |     20 |      3 |     71 |00:00:00.01 |      42 |       |       |          |
+|* 13 |    TABLE ACCESS BY INDEX ROWID       | LIGNES_COMMANDE          |     71 |      3 |     71 |00:00:00.01 |      18 |       |       |          |
+------------------------------------------------------------------------------------------------------------------------------------------------------
+Predicate Information (identified by operation id):
+---------------------------------------------------
+5 - filter(ROWNUM<=20)
+7 - filter(:DATE_FIN>:DATE_DEBUT)
+10 - access("C"."ID_CLIENT"=:ID_CLIENT AND "C"."DATE_COMMANDE"<:DATE_FIN AND "C"."DATE_COMMANDE">=:DATE_DEBUT)
+filter(("C"."DATE_COMMANDE"<:DATE_FIN AND "C"."DATE_COMMANDE">=:DATE_DEBUT))
+11 - access("E"."ID_COMMANDE"="C"."ID_COMMANDE")
+12 - access("L"."ID_COMMANDE"="D"."ID_COMMANDE")
+13 - filter(TRUNC("QUANTITE")>0)
+Hint Report (identified by operation id / Query Block Name / Object Alias):
+Total hints for statement: 1
+---------------------------------------------------------------------------
+0 -  STATEMENT
+-  USE_INVISIBLE_INDEXES
+Equivalence R1_GROS: rows=20/20 sans_minus_avec=0 avec_minus_sans=0 positions_differing=0
+
+################ TRIAL 4 - R1_TYPIQUE
+SANS elapsed ms per run: 0.21 0.16 0.14 0.27 0.16 0.22 0.22 0.25 0.20 0.15 0.12 0.27 0.16 0.18 0.21 0.22 0.13 0.12 0.15 0.15 0.20
+SANS MEDIAN_MS=0.18 MIN_MS=0.12 MAX_MS=0.27 RUNS_WITH_TEMP=0/21 CONSISTENT_GETS=39 ROWS_RETURNED=5
+AVEC elapsed ms per run: 0.23 0.16 0.13 0.26 0.20 0.25 0.34 0.25 0.21 0.14 0.26 0.23 0.20 0.13 0.14 0.23 0.13 0.25 0.18 0.30 0.15
+AVEC MEDIAN_MS=0.21 MIN_MS=0.13 MAX_MS=0.34 RUNS_WITH_TEMP=0/21 CONSISTENT_GETS=39 ROWS_RETURNED=5
+
+--- Plan A4E4_PSANS_R1_TYPIQUE
+SQL_ID  1r1mq6bt5b6yq, child number 0
+-------------------------------------
+SELECT /*+ GATHER_PLAN_STATISTICS */ /* A4E4_PSANS_R1_TYPIQUE */
+d.id_commande, d.date_commande, d.statut,        SUM(l.quantite *
+l.prix_unitaire) AS montant FROM (SELECT c.id_commande,
+c.date_commande, c.statut       FROM commandes c       WHERE
+c.id_client = :id_client         AND c.date_commande >= :date_debut
+AND c.date_commande <  :date_fin         AND EXISTS (SELECT 1 FROM
+lignes_commande e                     WHERE e.id_commande =
+c.id_commande)       ORDER BY c.date_commande DESC, c.id_commande DESC
+FETCH FIRST 20 ROWS ONLY) d JOIN lignes_commande l ON
+l.id_commande = d.id_commande GROUP BY d.id_commande, d.date_commande,
+d.statut ORDER BY d.date_commande DESC, d.id_commande DESC
+Plan hash value: 4208740991
+------------------------------------------------------------------------------------------------------------------------------------------------------
+| Id  | Operation                            | Name                     | Starts | E-Rows | A-Rows |   A-Time   | Buffers |  OMem |  1Mem | Used-Mem |
+------------------------------------------------------------------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT                     |                          |      1 |        |      5 |00:00:00.01 |      39 |       |       |          |
+|   1 |  SORT GROUP BY                       |                          |      1 |      1 |      5 |00:00:00.01 |      39 |  2048 |  2048 | 2048  (0)|
+|   2 |   NESTED LOOPS                       |                          |      1 |     21 |     16 |00:00:00.01 |      39 |       |       |          |
+|   3 |    NESTED LOOPS                      |                          |      1 |     21 |     16 |00:00:00.01 |      33 |       |       |          |
+|   4 |     VIEW                             |                          |      1 |      7 |      5 |00:00:00.01 |      20 |       |       |          |
+|*  5 |      COUNT STOPKEY                   |                          |      1 |        |      5 |00:00:00.01 |      20 |       |       |          |
+|   6 |       VIEW                           |                          |      1 |      7 |      5 |00:00:00.01 |      20 |       |       |          |
+|*  7 |        FILTER                        |                          |      1 |        |      5 |00:00:00.01 |      20 |       |       |          |
+|   8 |         NESTED LOOPS SEMI            |                          |      1 |      7 |      5 |00:00:00.01 |      20 |       |       |          |
+|   9 |          TABLE ACCESS BY INDEX ROWID | COMMANDES                |      1 |      7 |      5 |00:00:00.01 |       8 |       |       |          |
+|* 10 |           INDEX RANGE SCAN DESCENDING| IX_COMMANDES_CLIENT_DATE |      1 |      7 |      5 |00:00:00.01 |       3 |       |       |          |
+|* 11 |          INDEX RANGE SCAN            | PK_LIGNES_COMMANDE       |      5 |      3 |      5 |00:00:00.01 |      12 |       |       |          |
+|* 12 |     INDEX RANGE SCAN                 | PK_LIGNES_COMMANDE       |      5 |      3 |     16 |00:00:00.01 |      13 |       |       |          |
+|* 13 |    TABLE ACCESS BY INDEX ROWID       | LIGNES_COMMANDE          |     16 |      3 |     16 |00:00:00.01 |       6 |       |       |          |
+------------------------------------------------------------------------------------------------------------------------------------------------------
+Predicate Information (identified by operation id):
+---------------------------------------------------
+5 - filter(ROWNUM<=20)
+7 - filter(:DATE_FIN>:DATE_DEBUT)
+10 - access("C"."ID_CLIENT"=:ID_CLIENT AND "C"."DATE_COMMANDE"<:DATE_FIN AND "C"."DATE_COMMANDE">=:DATE_DEBUT)
+filter(("C"."DATE_COMMANDE"<:DATE_FIN AND "C"."DATE_COMMANDE">=:DATE_DEBUT))
+11 - access("E"."ID_COMMANDE"="C"."ID_COMMANDE")
+12 - access("L"."ID_COMMANDE"="D"."ID_COMMANDE")
+13 - filter(TRUNC("QUANTITE")>0)
+
+--- Plan A4E4_PAVEC_R1_TYPIQUE
+SQL_ID  4qd05dxtm9145, child number 0
+-------------------------------------
+SELECT /*+ GATHER_PLAN_STATISTICS USE_INVISIBLE_INDEXES */ /*
+A4E4_PAVEC_R1_TYPIQUE */        d.id_commande, d.date_commande,
+d.statut,        SUM(l.quantite * l.prix_unitaire) AS montant FROM
+(SELECT c.id_commande, c.date_commande, c.statut       FROM commandes c
+WHERE c.id_client = :id_client         AND c.date_commande >=
+:date_debut         AND c.date_commande <  :date_fin         AND EXISTS
+(SELECT 1 FROM lignes_commande e                     WHERE
+e.id_commande = c.id_commande)       ORDER BY c.date_commande DESC,
+c.id_commande DESC       FETCH FIRST 20 ROWS ONLY) d JOIN
+lignes_commande l ON l.id_commande = d.id_commande GROUP BY
+d.id_commande, d.date_commande, d.statut ORDER BY d.date_commande DESC,
+d.id_commande DESC
+Plan hash value: 4208740991
+------------------------------------------------------------------------------------------------------------------------------------------------------
+| Id  | Operation                            | Name                     | Starts | E-Rows | A-Rows |   A-Time   | Buffers |  OMem |  1Mem | Used-Mem |
+------------------------------------------------------------------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT                     |                          |      1 |        |      5 |00:00:00.01 |      39 |       |       |          |
+|   1 |  SORT GROUP BY                       |                          |      1 |      1 |      5 |00:00:00.01 |      39 |  2048 |  2048 | 2048  (0)|
+|   2 |   NESTED LOOPS                       |                          |      1 |     21 |     16 |00:00:00.01 |      39 |       |       |          |
+|   3 |    NESTED LOOPS                      |                          |      1 |     21 |     16 |00:00:00.01 |      33 |       |       |          |
+|   4 |     VIEW                             |                          |      1 |      7 |      5 |00:00:00.01 |      20 |       |       |          |
+|*  5 |      COUNT STOPKEY                   |                          |      1 |        |      5 |00:00:00.01 |      20 |       |       |          |
+|   6 |       VIEW                           |                          |      1 |      7 |      5 |00:00:00.01 |      20 |       |       |          |
+|*  7 |        FILTER                        |                          |      1 |        |      5 |00:00:00.01 |      20 |       |       |          |
+|   8 |         NESTED LOOPS SEMI            |                          |      1 |      7 |      5 |00:00:00.01 |      20 |       |       |          |
+|   9 |          TABLE ACCESS BY INDEX ROWID | COMMANDES                |      1 |      7 |      5 |00:00:00.01 |       8 |       |       |          |
+|* 10 |           INDEX RANGE SCAN DESCENDING| IX_COMMANDES_CLIENT_DATE |      1 |      7 |      5 |00:00:00.01 |       3 |       |       |          |
+|* 11 |          INDEX RANGE SCAN            | PK_LIGNES_COMMANDE       |      5 |      3 |      5 |00:00:00.01 |      12 |       |       |          |
+|* 12 |     INDEX RANGE SCAN                 | PK_LIGNES_COMMANDE       |      5 |      3 |     16 |00:00:00.01 |      13 |       |       |          |
+|* 13 |    TABLE ACCESS BY INDEX ROWID       | LIGNES_COMMANDE          |     16 |      3 |     16 |00:00:00.01 |       6 |       |       |          |
+------------------------------------------------------------------------------------------------------------------------------------------------------
+Predicate Information (identified by operation id):
+---------------------------------------------------
+5 - filter(ROWNUM<=20)
+7 - filter(:DATE_FIN>:DATE_DEBUT)
+10 - access("C"."ID_CLIENT"=:ID_CLIENT AND "C"."DATE_COMMANDE"<:DATE_FIN AND "C"."DATE_COMMANDE">=:DATE_DEBUT)
+filter(("C"."DATE_COMMANDE"<:DATE_FIN AND "C"."DATE_COMMANDE">=:DATE_DEBUT))
+11 - access("E"."ID_COMMANDE"="C"."ID_COMMANDE")
+12 - access("L"."ID_COMMANDE"="D"."ID_COMMANDE")
+13 - filter(TRUNC("QUANTITE")>0)
+Hint Report (identified by operation id / Query Block Name / Object Alias):
+Total hints for statement: 1
+---------------------------------------------------------------------------
+0 -  STATEMENT
+-  USE_INVISIBLE_INDEXES
+Equivalence R1_TYPIQUE: rows=5/5 sans_minus_avec=0 avec_minus_sans=0 positions_differing=0
+
+################ TRIAL 4 - R2_1MOIS
+SANS elapsed ms per run: 48.65 49.03 54.62 48.30 60.22 50.11 53.20 50.72 48.89 48.36 50.11 59.59 58.31 50.89 54.17 57.65 57.02 46.67 60.89 57.31 71.69
+SANS MEDIAN_MS=53.20 MIN_MS=46.67 MAX_MS=71.69 RUNS_WITH_TEMP=0/21 CONSISTENT_GETS=2718 ROWS_RETURNED=30
+AVEC elapsed ms per run: 42.72 46.65 50.04 43.74 67.96 45.49 54.36 42.90 47.45 44.91 50.68 46.44 48.29 46.86 44.03 59.17 43.29 74.77 44.59 67.33 49.22
+AVEC MEDIAN_MS=46.86 MIN_MS=42.72 MAX_MS=74.77 RUNS_WITH_TEMP=0/21 CONSISTENT_GETS=1896 ROWS_RETURNED=30
+
+--- Plan A4E4_PSANS_R2_1MOIS
+SQL_ID  8a89bk498f679, child number 0
+-------------------------------------
+SELECT /*+ LEADING(c l) USE_HASH(l) NO_SWAP_JOIN_INPUTS(l)
+GATHER_PLAN_STATISTICS */ /* A4E4_PSANS_R2_1MOIS */
+TRUNC(c.date_commande, 'MM') AS mois, cat.id_categorie, cat.nom,
+SUM(l.quantite * l.prix_unitaire) AS montant FROM commandes c JOIN
+lignes_commande l ON l.id_commande = c.id_commande JOIN produits p ON
+p.id_produit = l.id_produit JOIN categories cat ON cat.id_categorie =
+p.id_categorie WHERE c.date_commande >= :date_debut   AND
+c.date_commande <  :date_fin   AND c.statut <> 'ANNULEE' GROUP BY
+TRUNC(c.date_commande, 'MM'), cat.id_categorie, cat.nom ORDER BY mois,
+cat.nom
+Plan hash value: 1333956094
+-------------------------------------------------------------------------------------------------------------------------------------
+| Id  | Operation                  | Name              | Starts | E-Rows | A-Rows |   A-Time   | Buffers |  OMem |  1Mem | Used-Mem |
+-------------------------------------------------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT           |                   |      1 |        |     30 |00:00:00.05 |    2718 |       |       |          |
+|   1 |  SORT ORDER BY             |                   |      1 |  20415 |     30 |00:00:00.05 |    2718 |  4096 |  4096 | 4096  (0)|
+|   2 |   HASH GROUP BY            |                   |      1 |  20415 |     30 |00:00:00.05 |    2718 |   912K|   912K|          |
+|*  3 |    FILTER                  |                   |      1 |        |  18501 |00:00:00.04 |    2718 |       |       |          |
+|*  4 |     HASH JOIN              |                   |      1 |  20415 |  18501 |00:00:00.04 |    2718 |  1573K|  1573K| 1477K (0)|
+|   5 |      VIEW                  | index$_join$_006  |      1 |     30 |     30 |00:00:00.01 |       6 |       |       |          |
+|*  6 |       HASH JOIN            |                   |      1 |        |     30 |00:00:00.01 |       6 |  1573K|  1573K| 1564K (0)|
+|   7 |        INDEX FAST FULL SCAN| PK_CATEGORIES     |      1 |     30 |     30 |00:00:00.01 |       3 |       |       |          |
+|   8 |        INDEX FAST FULL SCAN| UQ_CATEGORIES_NOM |      1 |     30 |     30 |00:00:00.01 |       3 |       |       |          |
+|*  9 |      HASH JOIN             |                   |      1 |  20415 |  18501 |00:00:00.03 |    2712 |  2078K|  2078K| 1691K (0)|
+|  10 |       TABLE ACCESS FULL    | PRODUITS          |      1 |   5000 |   5000 |00:00:00.01 |      30 |       |       |          |
+|* 11 |       HASH JOIN            |                   |      1 |  20415 |  18501 |00:00:00.03 |    2682 |  1695K|  1695K| 1714K (0)|
+|* 12 |        TABLE ACCESS FULL   | COMMANDES         |      1 |   6786 |   6084 |00:00:00.01 |     853 |       |       |          |
+|* 13 |        TABLE ACCESS FULL   | LIGNES_COMMANDE   |      1 |    607K|    607K|00:00:00.04 |    1829 |       |       |          |
+-------------------------------------------------------------------------------------------------------------------------------------
+Predicate Information (identified by operation id):
+---------------------------------------------------
+3 - filter(:DATE_FIN>:DATE_DEBUT)
+4 - access("CAT"."ID_CATEGORIE"="P"."ID_CATEGORIE")
+6 - access(ROWID=ROWID)
+9 - access("P"."ID_PRODUIT"="L"."ID_PRODUIT")
+11 - access("L"."ID_COMMANDE"="C"."ID_COMMANDE")
+12 - filter(("C"."DATE_COMMANDE">=:DATE_DEBUT AND "C"."DATE_COMMANDE"<:DATE_FIN AND "C"."STATUT"<>'ANNULEE'))
+13 - filter(TRUNC("QUANTITE")>0)
+Hint Report (identified by operation id / Query Block Name / Object Alias):
+Total hints for statement: 3
+---------------------------------------------------------------------------
+1 -  SEL$EE94F965
+-  LEADING(c l)
+13 -  SEL$EE94F965 / "L"@"SEL$1"
+-  NO_SWAP_JOIN_INPUTS(l)
+-  USE_HASH(l)
+
+--- Plan A4E4_PAVEC_R2_1MOIS
+SQL_ID  frhumxrabrb3p, child number 0
+-------------------------------------
+SELECT /*+ LEADING(c l) USE_HASH(l) NO_SWAP_JOIN_INPUTS(l)
+GATHER_PLAN_STATISTICS USE_INVISIBLE_INDEXES */ /* A4E4_PAVEC_R2_1MOIS
+*/        TRUNC(c.date_commande, 'MM') AS mois, cat.id_categorie,
+cat.nom,        SUM(l.quantite * l.prix_unitaire) AS montant FROM
+commandes c JOIN lignes_commande l ON l.id_commande = c.id_commande
+JOIN produits p ON p.id_produit = l.id_produit JOIN categories cat ON
+cat.id_categorie = p.id_categorie WHERE c.date_commande >= :date_debut
+AND c.date_commande <  :date_fin   AND c.statut <> 'ANNULEE' GROUP BY
+TRUNC(c.date_commande, 'MM'), cat.id_categorie, cat.nom ORDER BY mois,
+cat.nom
+Plan hash value: 2221060105
+--------------------------------------------------------------------------------------------------------------------------------------------
+| Id  | Operation                  | Name                     | Starts | E-Rows | A-Rows |   A-Time   | Buffers |  OMem |  1Mem | Used-Mem |
+--------------------------------------------------------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT           |                          |      1 |        |     30 |00:00:00.05 |    1896 |       |       |          |
+|   1 |  SORT ORDER BY             |                          |      1 |  20415 |     30 |00:00:00.05 |    1896 |  4096 |  4096 | 4096  (0)|
+|   2 |   HASH GROUP BY            |                          |      1 |  20415 |     30 |00:00:00.05 |    1896 |   912K|   912K|          |
+|*  3 |    FILTER                  |                          |      1 |        |  18501 |00:00:00.03 |    1896 |       |       |          |
+|*  4 |     HASH JOIN              |                          |      1 |  20415 |  18501 |00:00:00.03 |    1896 |  1573K|  1573K| 1477K (0)|
+|   5 |      VIEW                  | index$_join$_006         |      1 |     30 |     30 |00:00:00.01 |       6 |       |       |          |
+|*  6 |       HASH JOIN            |                          |      1 |        |     30 |00:00:00.01 |       6 |  1573K|  1573K| 1566K (0)|
+|   7 |        INDEX FAST FULL SCAN| PK_CATEGORIES            |      1 |     30 |     30 |00:00:00.01 |       3 |       |       |          |
+|   8 |        INDEX FAST FULL SCAN| UQ_CATEGORIES_NOM        |      1 |     30 |     30 |00:00:00.01 |       3 |       |       |          |
+|*  9 |      HASH JOIN             |                          |      1 |  20415 |  18501 |00:00:00.03 |    1890 |  2078K|  2078K| 1693K (0)|
+|  10 |       TABLE ACCESS FULL    | PRODUITS                 |      1 |   5000 |   5000 |00:00:00.01 |      30 |       |       |          |
+|* 11 |       HASH JOIN            |                          |      1 |  20415 |  18501 |00:00:00.03 |    1860 |  1695K|  1695K| 1715K (0)|
+|* 12 |        INDEX RANGE SCAN    | IX_COMMANDES_DATE_STATUT |      1 |   6786 |   6084 |00:00:00.01 |      31 |       |       |          |
+|* 13 |        TABLE ACCESS FULL   | LIGNES_COMMANDE          |      1 |    607K|    607K|00:00:00.03 |    1829 |       |       |          |
+--------------------------------------------------------------------------------------------------------------------------------------------
+Predicate Information (identified by operation id):
+---------------------------------------------------
+3 - filter(:DATE_FIN>:DATE_DEBUT)
+4 - access("CAT"."ID_CATEGORIE"="P"."ID_CATEGORIE")
+6 - access(ROWID=ROWID)
+9 - access("P"."ID_PRODUIT"="L"."ID_PRODUIT")
+11 - access("L"."ID_COMMANDE"="C"."ID_COMMANDE")
+12 - access("C"."DATE_COMMANDE">=:DATE_DEBUT AND "C"."DATE_COMMANDE"<:DATE_FIN)
+filter("C"."STATUT"<>'ANNULEE')
+13 - filter(TRUNC("QUANTITE")>0)
+Hint Report (identified by operation id / Query Block Name / Object Alias):
+Total hints for statement: 4
+---------------------------------------------------------------------------
+0 -  STATEMENT
+-  USE_INVISIBLE_INDEXES
+1 -  SEL$EE94F965
+-  LEADING(c l)
+13 -  SEL$EE94F965 / "L"@"SEL$1"
+-  NO_SWAP_JOIN_INPUTS(l)
+-  USE_HASH(l)
+Equivalence R2_1MOIS: rows=30/30 sans_minus_avec=0 avec_minus_sans=0 positions_differing=0
+
+################ TRIAL 4 - R2_12MOIS
+SANS elapsed ms per run: 137.98 137.47 156.39 128.06 134.83 134.43 129.16 136.22 126.68 128.17 130.13 127.44 137.88 126.18 179.81 128.38 139.96 125.59 124.70 118.41 146.80
+SANS MEDIAN_MS=130.13 MIN_MS=118.41 MAX_MS=179.81 RUNS_WITH_TEMP=0/21 CONSISTENT_GETS=2718 ROWS_RETURNED=360
+AVEC elapsed ms per run: 135.09 139.22 169.72 146.91 156.65 153.32 131.73 155.55 149.95 141.75 142.17 132.75 142.71 141.16 148.30 131.90 129.83 151.84 125.86 137.05 143.20
+AVEC MEDIAN_MS=142.17 MIN_MS=125.86 MAX_MS=169.72 RUNS_WITH_TEMP=0/21 CONSISTENT_GETS=2743 ROWS_RETURNED=360
+
+--- Plan A4E4_PSANS_R2_12MOIS
+SQL_ID  1cbpqh3ad75fv, child number 0
+-------------------------------------
+SELECT /*+ LEADING(c l) USE_HASH(l) NO_SWAP_JOIN_INPUTS(l)
+GATHER_PLAN_STATISTICS */ /* A4E4_PSANS_R2_12MOIS */
+TRUNC(c.date_commande, 'MM') AS mois, cat.id_categorie, cat.nom,
+SUM(l.quantite * l.prix_unitaire) AS montant FROM commandes c JOIN
+lignes_commande l ON l.id_commande = c.id_commande JOIN produits p ON
+p.id_produit = l.id_produit JOIN categories cat ON cat.id_categorie =
+p.id_categorie WHERE c.date_commande >= :date_debut   AND
+c.date_commande <  :date_fin   AND c.statut <> 'ANNULEE' GROUP BY
+TRUNC(c.date_commande, 'MM'), cat.id_categorie, cat.nom ORDER BY mois,
+cat.nom
+Plan hash value: 1333956094
+-------------------------------------------------------------------------------------------------------------------------------------
+| Id  | Operation                  | Name              | Starts | E-Rows | A-Rows |   A-Time   | Buffers |  OMem |  1Mem | Used-Mem |
+-------------------------------------------------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT           |                   |      1 |        |    360 |00:00:00.12 |    2718 |       |       |          |
+|   1 |  SORT ORDER BY             |                   |      1 |    240K|    360 |00:00:00.12 |    2718 | 31744 | 31744 |28672  (0)|
+|   2 |   HASH GROUP BY            |                   |      1 |    240K|    360 |00:00:00.12 |    2718 |   934K|   934K| 1506K (0)|
+|*  3 |    FILTER                  |                   |      1 |        |    288K|00:00:00.08 |    2718 |       |       |          |
+|*  4 |     HASH JOIN              |                   |      1 |    240K|    288K|00:00:00.08 |    2718 |  1573K|  1573K| 1480K (0)|
+|   5 |      VIEW                  | index$_join$_006  |      1 |     30 |     30 |00:00:00.01 |       6 |       |       |          |
+|*  6 |       HASH JOIN            |                   |      1 |        |     30 |00:00:00.01 |       6 |  1573K|  1573K| 1585K (0)|
+|   7 |        INDEX FAST FULL SCAN| PK_CATEGORIES     |      1 |     30 |     30 |00:00:00.01 |       3 |       |       |          |
+|   8 |        INDEX FAST FULL SCAN| UQ_CATEGORIES_NOM |      1 |     30 |     30 |00:00:00.01 |       3 |       |       |          |
+|*  9 |      HASH JOIN             |                   |      1 |    240K|    288K|00:00:00.07 |    2712 |  2078K|  2078K| 1677K (0)|
+|  10 |       TABLE ACCESS FULL    | PRODUITS          |      1 |   5000 |   5000 |00:00:00.01 |      30 |       |       |          |
+|* 11 |       HASH JOIN            |                   |      1 |    240K|    288K|00:00:00.06 |    2682 |  6630K|  2259K| 6056K (0)|
+|* 12 |        TABLE ACCESS FULL   | COMMANDES         |      1 |  79892 |  94919 |00:00:00.01 |     853 |       |       |          |
+|* 13 |        TABLE ACCESS FULL   | LIGNES_COMMANDE   |      1 |    607K|    607K|00:00:00.03 |    1829 |       |       |          |
+-------------------------------------------------------------------------------------------------------------------------------------
+Predicate Information (identified by operation id):
+---------------------------------------------------
+3 - filter(:DATE_FIN>:DATE_DEBUT)
+4 - access("CAT"."ID_CATEGORIE"="P"."ID_CATEGORIE")
+6 - access(ROWID=ROWID)
+9 - access("P"."ID_PRODUIT"="L"."ID_PRODUIT")
+11 - access("L"."ID_COMMANDE"="C"."ID_COMMANDE")
+12 - filter(("C"."DATE_COMMANDE">=:DATE_DEBUT AND "C"."STATUT"<>'ANNULEE' AND "C"."DATE_COMMANDE"<:DATE_FIN))
+13 - filter(TRUNC("QUANTITE")>0)
+Hint Report (identified by operation id / Query Block Name / Object Alias):
+Total hints for statement: 3
+---------------------------------------------------------------------------
+1 -  SEL$EE94F965
+-  LEADING(c l)
+13 -  SEL$EE94F965 / "L"@"SEL$1"
+-  NO_SWAP_JOIN_INPUTS(l)
+-  USE_HASH(l)
+
+--- Plan A4E4_PAVEC_R2_12MOIS
+SQL_ID  cv7zt0u0jzqnf, child number 0
+-------------------------------------
+SELECT /*+ LEADING(c l) USE_HASH(l) NO_SWAP_JOIN_INPUTS(l)
+GATHER_PLAN_STATISTICS USE_INVISIBLE_INDEXES */ /* A4E4_PAVEC_R2_12MOIS
+*/        TRUNC(c.date_commande, 'MM') AS mois, cat.id_categorie,
+cat.nom,        SUM(l.quantite * l.prix_unitaire) AS montant FROM
+commandes c JOIN lignes_commande l ON l.id_commande = c.id_commande
+JOIN produits p ON p.id_produit = l.id_produit JOIN categories cat ON
+cat.id_categorie = p.id_categorie WHERE c.date_commande >= :date_debut
+AND c.date_commande <  :date_fin   AND c.statut <> 'ANNULEE' GROUP BY
+TRUNC(c.date_commande, 'MM'), cat.id_categorie, cat.nom ORDER BY mois,
+cat.nom
+Plan hash value: 3666524850
+--------------------------------------------------------------------------------------------------------------------------------------------
+| Id  | Operation                  | Name                     | Starts | E-Rows | A-Rows |   A-Time   | Buffers |  OMem |  1Mem | Used-Mem |
+--------------------------------------------------------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT           |                          |      1 |        |    360 |00:00:00.14 |    2743 |       |       |          |
+|   1 |  SORT ORDER BY             |                          |      1 |    240K|    360 |00:00:00.14 |    2743 | 31744 | 31744 |28672  (0)|
+|   2 |   HASH GROUP BY            |                          |      1 |    240K|    360 |00:00:00.14 |    2743 |   934K|   934K| 1506K (0)|
+|*  3 |    FILTER                  |                          |      1 |        |    288K|00:00:00.10 |    2743 |       |       |          |
+|*  4 |     HASH JOIN              |                          |      1 |    240K|    288K|00:00:00.10 |    2743 |  1573K|  1573K| 1480K (0)|
+|   5 |      VIEW                  | index$_join$_006         |      1 |     30 |     30 |00:00:00.01 |       6 |       |       |          |
+|*  6 |       HASH JOIN            |                          |      1 |        |     30 |00:00:00.01 |       6 |  1573K|  1573K| 1584K (0)|
+|   7 |        INDEX FAST FULL SCAN| PK_CATEGORIES            |      1 |     30 |     30 |00:00:00.01 |       3 |       |       |          |
+|   8 |        INDEX FAST FULL SCAN| UQ_CATEGORIES_NOM        |      1 |     30 |     30 |00:00:00.01 |       3 |       |       |          |
+|*  9 |      HASH JOIN             |                          |      1 |    240K|    288K|00:00:00.09 |    2737 |  2078K|  2078K| 1717K (0)|
+|  10 |       TABLE ACCESS FULL    | PRODUITS                 |      1 |   5000 |   5000 |00:00:00.01 |      30 |       |       |          |
+|* 11 |       HASH JOIN            |                          |      1 |    240K|    288K|00:00:00.08 |    2707 |  6630K|  2259K| 6057K (0)|
+|* 12 |        INDEX FAST FULL SCAN| IX_COMMANDES_DATE_STATUT |      1 |  79892 |  94919 |00:00:00.01 |     878 |       |       |          |
+|* 13 |        TABLE ACCESS FULL   | LIGNES_COMMANDE          |      1 |    607K|    607K|00:00:00.04 |    1829 |       |       |          |
+--------------------------------------------------------------------------------------------------------------------------------------------
+Predicate Information (identified by operation id):
+---------------------------------------------------
+3 - filter(:DATE_FIN>:DATE_DEBUT)
+4 - access("CAT"."ID_CATEGORIE"="P"."ID_CATEGORIE")
+6 - access(ROWID=ROWID)
+9 - access("P"."ID_PRODUIT"="L"."ID_PRODUIT")
+11 - access("L"."ID_COMMANDE"="C"."ID_COMMANDE")
+12 - filter(("C"."DATE_COMMANDE">=:DATE_DEBUT AND "C"."STATUT"<>'ANNULEE' AND "C"."DATE_COMMANDE"<:DATE_FIN))
+13 - filter(TRUNC("QUANTITE")>0)
+Hint Report (identified by operation id / Query Block Name / Object Alias):
+Total hints for statement: 4
+---------------------------------------------------------------------------
+0 -  STATEMENT
+-  USE_INVISIBLE_INDEXES
+1 -  SEL$EE94F965
+-  LEADING(c l)
+13 -  SEL$EE94F965 / "L"@"SEL$1"
+-  NO_SWAP_JOIN_INPUTS(l)
+-  USE_HASH(l)
+Equivalence R2_12MOIS: rows=360/360 sans_minus_avec=0 avec_minus_sans=0 positions_differing=0
+
+PL/SQL procedure successfully completed.
+
+=== Indexes of COMMANDES
+
+INDEX_NAME                   VISIBILIT         MB     BLEVEL LEAF_BLOCKS
+---------------------------- --------- ---------- ---------- -----------
+IX_COMMANDES_CLIENT          VISIBLE            5          1         536
+IX_COMMANDES_CLIENT_DATE     VISIBLE            7          2         794
+IX_COMMANDES_DATE_STATUT     INVISIBLE          7          2         867
+PK_COMMANDES                 VISIBLE            4          1         375
+
+
+Table dropped.
+

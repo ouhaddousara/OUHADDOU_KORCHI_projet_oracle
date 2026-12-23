@@ -10,6 +10,7 @@ SET TAB OFF
 
 -- Back to the reference state, with the same statistics settings as 07.
 DROP INDEX IF EXISTS ix_commandes_client_date;
+DROP INDEX IF EXISTS ix_commandes_date_statut;
 DROP TABLE IF EXISTS r1_avant PURGE;
 EXEC DBMS_STATS.GATHER_SCHEMA_STATS('COMMERCE', method_opt => 'FOR ALL COLUMNS SIZE 1', cascade => TRUE, no_invalidate => FALSE)
 
@@ -111,3 +112,6 @@ DROP TABLE r1_avant PURGE;
 
 -- Trial 3: hash join build side of R2.
 @@08_essai3_hint_r2.sql
+
+-- Trial 4: invisible covering index for R3.
+@@08_essai4_index_r3.sql

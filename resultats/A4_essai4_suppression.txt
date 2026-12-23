@@ -1,0 +1,39 @@
+run 1 of 08_optimisations.sql: exit=0 errors=0
+Equivalence: rows=30/30 avant_minus_apres=0 apres_minus_avant=0 positions_differing=0
+Equivalence: rows=360/360 avant_minus_apres=0 apres_minus_avant=0 positions_differing=0
+Equivalence R3_3MOIS: rows=10/10 sans_minus_avec=0 avec_minus_sans=0 positions_differing=0
+Equivalence R1_GROS: rows=20/20 sans_minus_avec=0 avec_minus_sans=0 positions_differing=0
+Equivalence R1_TYPIQUE: rows=5/5 sans_minus_avec=0 avec_minus_sans=0 positions_differing=0
+Equivalence R2_1MOIS: rows=30/30 sans_minus_avec=0 avec_minus_sans=0 positions_differing=0
+Equivalence R2_12MOIS: rows=360/360 sans_minus_avec=0 avec_minus_sans=0 positions_differing=0
+=== Trial 4 index left in the schema (expected: 0)
+
+TRIAL4_INDEXES
+--------------
+             0
+
+run 2 of 08_optimisations.sql: exit=0 errors=0
+Equivalence: rows=30/30 avant_minus_apres=0 apres_minus_avant=0 positions_differing=0
+Equivalence: rows=360/360 avant_minus_apres=0 apres_minus_avant=0 positions_differing=0
+Equivalence R3_3MOIS: rows=10/10 sans_minus_avec=0 avec_minus_sans=0 positions_differing=0
+Equivalence R1_GROS: rows=20/20 sans_minus_avec=0 avec_minus_sans=0 positions_differing=0
+Equivalence R1_TYPIQUE: rows=5/5 sans_minus_avec=0 avec_minus_sans=0 positions_differing=0
+Equivalence R2_1MOIS: rows=30/30 sans_minus_avec=0 avec_minus_sans=0 positions_differing=0
+Equivalence R2_12MOIS: rows=360/360 sans_minus_avec=0 avec_minus_sans=0 positions_differing=0
+=== Trial 4 index left in the schema (expected: 0)
+
+TRIAL4_INDEXES
+--------------
+             0
+
+--- indexes of COMMERCE.COMMANDES after the two runs
+
+Session altered.
+
+
+INDEX_NAME		       VISIBILIT
+------------------------------ ---------
+IX_COMMANDES_CLIENT	       VISIBLE
+IX_COMMANDES_CLIENT_DATE       VISIBLE
+PK_COMMANDES		       VISIBLE
+

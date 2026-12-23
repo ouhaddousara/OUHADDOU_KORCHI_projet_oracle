@@ -183,3 +183,65 @@ Aucun espace disque et aucun effet sur les insertions. En contrepartie, l'ordre 
 ### Décision proposée
 
 Conserver l'indicateur.
+
+## Essai 4 : index couvrant pour R3
+
+Script : `sql/08_essai4_index_r3.sql`, appelé par `sql/08_optimisations.sql`.
+
+```sql
+CREATE INDEX ix_commandes_date_statut
+    ON commandes (date_commande, statut, id_commande) INVISIBLE;
+```
+
+`date_commande` porte la plage, `statut` le filtre et `id_commande` la jointure : la table `COMMANDES` n'a plus besoin d'être lue.
+
+### Méthode
+
+L'index est invisible. Seules les requêtes portant `USE_INVISIBLE_INDEXES` le voient, ce qui permet d'alterner « sans » et « avec » (21 exécutions chacun, deux passages, charge de la machine hôte 20 % puis 26 %). Pour l'optimiseur, cet indicateur a le même effet qu'un index rendu visible ; R1 et R2 sont rejouées de cette façon, dans leur version retenue.
+
+### R3, sur 3 mois
+
+| Mesure | Sans | Avec |
+|---|---|---|
+| Temps médian, passage 1 (ms) | 59,08 | 56,96 |
+| Temps médian, passage 2 (ms) | 58,62 | 55,07 |
+| Temps minimal, passages 1 et 2 (ms) | 54,37 et 54,28 | 50,88 et 50,86 |
+| Lectures logiques | 2 712 | 2 006 |
+| Lectures sur `COMMANDES` | 853 (parcours complet) | 147 (`INDEX RANGE SCAN`) |
+| Lignes renvoyées | 10 | 10 |
+| Plan | 1475789711 | 1811958815 |
+
+### Effets sur R1 et R2
+
+| Cas | Lectures, sans / avec | Médiane passage 1 (ms) | Médiane passage 2 (ms) | Plan |
+|---|---|---|---|---|
+| R1 gros client | 121 / 121 | 0,38 / 0,31 | 0,27 / 0,30 | inchangé |
+| R1 client typique | 39 / 39 | 0,19 / 0,20 | 0,18 / 0,21 | inchangé |
+| R2 1 mois | 2 718 / 1 896 | 53,30 / 48,79 | 53,20 / 46,86 | nouveau (`INDEX RANGE SCAN`) |
+| R2 12 mois | 2 718 / 2 743 | 144,21 / 146,26 | 130,13 / 142,17 | nouveau (`INDEX FAST FULL SCAN`) |
+
+Aucun débordement en espace temporaire. Pour les cinq cas, les deux `MINUS` renvoient zéro ligne et aucune position ne diffère.
+
+### Coût
+
+L'index occupe 7 Mo (867 blocs feuilles), soit 2 Mo de plus que `IX_COMMANDES_CLIENT`. Il est mis à jour à chaque insertion et à chaque changement de statut, même invisible. Ce coût n'est pas mesuré.
+
+### Décision : index supprimé
+
+- **Temps :** R3 ne gagne que 2 à 4 ms sur environ 59, alors que les lectures baissent de 26 %. Le parcours de `LIGNES_COMMANDE` domine toujours.
+- **Autres requêtes :** R2 sur 1 mois gagne 4 à 6 ms. R2 sur 12 mois ne gagne rien, avec un peu plus de lectures et une médiane égale ou moins bonne.
+- **Coût :** 7 Mo et des écritures plus lentes sur la table la plus modifiée, pour un gain de quelques millisecondes.
+
+C'est l'essai « gain en lectures, pas de gain significatif en temps » : le nombre de lectures seul aurait conduit à conserver un index peu utile. Si le volume de données augmentait fortement, la décision serait à revoir.
+
+L'index est supprimé à la fin du script de l'essai, qui reste rejouable. Après deux exécutions de `08_optimisations.sql` sans erreur, il n'existe plus dans le schéma (`A4_essai4_suppression.txt`).
+
+## État retenu après A4
+
+| Requête | Changement conservé |
+|---|---|
+| R1 | Index `IX_COMMANDES_CLIENT_DATE` et réécriture |
+| R2 | Indicateur sur l'ordre de la jointure |
+| R3 | Aucun |
+
+`sql/07_requetes_reference.sql` contient toujours les requêtes d'origine.
