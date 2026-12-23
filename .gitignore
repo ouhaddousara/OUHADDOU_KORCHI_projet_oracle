@@ -1,0 +1,4 @@
+*.dmp
+*.log
+*.lst
+.env

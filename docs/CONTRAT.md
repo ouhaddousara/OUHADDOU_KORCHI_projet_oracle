@@ -1,0 +1,54 @@
+# Contrat d'équipe
+
+À relire et valider à deux avant de se séparer. Tout changement ensuite est annoncé à l'autre.
+
+## Noms
+
+| Objet | Nom |
+|---|---|
+| PDB | `FREEPDB1` |
+| Propriétaire (sans authentification) | `COMMERCE` |
+| Tablespace | `TS_COMMERCE` |
+| Rôles | `ROLE_OPERATEUR`, `ROLE_REPORTING` |
+| Comptes de test | `APP_OPERATEUR`, `APP_REPORTING` |
+| Profil | `PROFIL_APPLI` |
+| Contraintes et index | préfixes `PK_`, `FK_`, `UQ_`, `CK_`, `IX_` |
+
+## Environnements
+
+Sara utilise Docker, Alaa une machine virtuelle VirtualBox. Aucun chemin de fichier n'est écrit en dur dans les scripts. Les mesures de performance du rapport viennent d'une seule machine (celle de Sara), qui est précisée.
+
+## Décisions
+
+| Sujet | Décision | Raison |
+|---|---|---|
+| Montant d'une commande | Calculé depuis les lignes, jamais stocké | Aucune incohérence possible |
+| Prix historique | L'opérateur n'insère pas directement : il passe par un package `PKG_COMMANDE` qui lit le prix dans `PRODUITS` | Il ne peut pas saisir un prix arbitraire |
+| E-mail | Stocké en minuscules, unique | Unicité insensible à la casse |
+| Quantité | `NUMBER` avec contrôle d'entier | `NUMBER(6)` arrondirait 1,5 sans erreur |
+| Suppressions | Pas de `ON DELETE CASCADE` | Chaque suppression est explicite et auditable |
+| Index de clés étrangères | Référence : `COMMANDES(id_client)` seulement | Utilisé par R1. `id_commande` est couvert par la PK des lignes. Produits et catégories ne sont pas supprimés |
+| Identifiants | Identité `BY DEFAULT ON NULL` | Le générateur fixe les identifiants, puis recale la séquence |
+| Reporting | Vues créées dans `03_acces.sql` | Pas d'accès aux tables |
+
+## Vues de reporting (B les crée, A peut compter dessus)
+
+| Vue | Colonnes |
+|---|---|
+| `V_COMMANDES` | id_commande, id_client, date_commande, statut |
+| `V_LIGNES` | id_commande, id_produit, quantite, prix_unitaire |
+| `V_PRODUITS` | id_produit, id_categorie, nom, prix_courant |
+| `V_CATEGORIES` | id_categorie, nom |
+| `V_CLIENTS_ANONYMES` | id_client, email_hash, region |
+
+## Propriété des fichiers
+
+| Fichiers | Responsable |
+|---|---|
+| `01_schema.sql`, `_session.sql`, `run_all.sql`, `run.ps1`, `run.sh` | Commun (accord des deux) |
+| `02_chargement.sql`, `07` à `09` | Sara |
+| `00_environnement.sql`, `03` à `06` | Alaa |
+| `90_dev_seed.sql`, `99_smoke_test.sql` | Commun |
+
+`00_environnement.sql` est fourni comme point de départ, puis Alaa en est responsable.
+`90_dev_seed.sql` sert seulement à démarrer : `02_chargement.sql` le remplacera dans `run_all.sql`.
