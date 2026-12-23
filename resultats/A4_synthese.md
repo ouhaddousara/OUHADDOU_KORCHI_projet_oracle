@@ -136,3 +136,50 @@ Les exécutions alternent origine et réécriture (une de chaque, 21 fois), apr�
 | Gros client | 20 / 20 | 0 |
 | Client typique | 5 / 5 | 0 |
 | Gros client, avec deux commandes ajoutées à la même seconde | 20 / 20 | 0 (identifiants `-3` puis `-4`, puis les autres) |
+
+## Essai 3 : côté de construction de la jointure dans R2
+
+Script : `sql/08_essai3_hint_r2.sql`, appelé par `sql/08_optimisations.sql`. Seul un indicateur est ajouté :
+
+```sql
+SELECT /*+ LEADING(c l) USE_HASH(l) NO_SWAP_JOIN_INPUTS(l) */ ...
+```
+
+### Diagnostic de départ
+
+Sur 12 mois, la jointure commandes / lignes construit sa table de hachage sur `LIGNES_COMMANDE` (607 000 lignes), alors que `COMMANDES` filtrée n'en fournit que 95 000. La mémoire demandée est de 41 Mo ; quand elle n'est pas obtenue, la jointure déborde en espace temporaire.
+
+### Mesures alternées
+
+21 exécutions de chaque version par passage, en alternance. Charge de la machine hôte avant les passages : 27 % puis 15 %.
+
+| Mesure | 1 mois, avant | 1 mois, après | 12 mois, avant | 12 mois, après |
+|---|---|---|---|---|
+| Temps médian, passage 1 (ms) | 56,77 | 52,38 | 271,94 | 147,12 |
+| Temps médian, passage 2 (ms) | 58,64 | 52,93 | 567,23 | 147,94 |
+| Temps minimal, passages 1 et 2 (ms) | 51,67 et 53,24 | 47,10 et 47,78 | 251,03 et 262,94 | 138,38 et 131,66 |
+| Temps maximal, passages 1 et 2 (ms) | 88,58 et 79,55 | 67,34 et 82,43 | 1247,77 et 902,36 | 179,42 et 257,19 |
+| Exécutions avec débordement, passages 1 et 2 | 0 et 0 | 0 et 0 | **3 et 12** sur 21 | **0 et 0** |
+| Lectures logiques | 2 718 | 2 718 | 2 718 | 2 718 |
+| Mémoire optimale de la jointure | 1 599 Ko | 1 695 Ko | **41 Mo** | **6 630 Ko** |
+| Lignes renvoyées | 30 | 30 | 360 | 360 |
+| Plan | 1333956094 | 1333956094 | 4701053 | 1333956094 |
+
+### Équivalence
+
+Pour les deux périodes : les deux `MINUS` renvoient zéro ligne, et aucune position ne diffère (30 et 360 lignes).
+
+### Analyse
+
+- **12 mois :** le débordement disparaît et la médiane baisse, y compris par rapport aux exécutions sans débordement (minimum 251 ms avant, 132 à 138 ms après). Le plan devient celui déjà choisi pour 1 mois.
+- **Écart avec l'attente :** la proposition prévoyait peu de gain hors débordement. La mesure montre environ un facteur deux. L'explication probable est la table de hachage plus petite, mais elle n'a pas été vérifiée.
+- **1 mois :** même plan avant et après. La petite baisse de la médiane (4 à 6 ms) n'est pas expliquée et n'est pas retenue comme un gain.
+- **Lectures logiques :** inchangées. Ce critère seul n'aurait pas montré l'amélioration.
+
+### Coût
+
+Aucun espace disque et aucun effet sur les insertions. En contrepartie, l'ordre de la jointure est figé : si la répartition des données changeait fortement, l'optimiseur ne pourrait plus l'adapter.
+
+### Décision proposée
+
+Conserver l'indicateur.
