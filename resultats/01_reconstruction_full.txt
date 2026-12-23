@@ -1,0 +1,185 @@
+
+Session altered.
+
+
+PL/SQL procedure successfully completed.
+
+
+User created.
+
+
+Session altered.
+
+
+Session altered.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+Index created.
+
+
+Session altered.
+
+
+Session altered.
+
+
+
+
+Load mode: full
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+Elapsed: 00:00:21.39
+
+Table altered.
+
+Elapsed: 00:00:00.02
+
+Table altered.
+
+Elapsed: 00:00:00.01
+
+Table altered.
+
+Elapsed: 00:00:00.01
+
+Table altered.
+
+Elapsed: 00:00:00.01
+
+PL/SQL procedure successfully completed.
+
+Elapsed: 00:00:00.83
+=== Row counts
+
+TABLE_NAME	 ROW_COUNT
+--------------- ----------
+CLIENTS 	     20000
+CATEGORIES		30
+PRODUITS	      5000
+COMMANDES	    200000
+LIGNES_COMMANDE     607582
+
+5 rows selected.
+
+=== Popularity: share of quantities sold by the best 20 % of products
+
+TOP_20_PCT_SHARE
+----------------
+	      80
+
+1 row selected.
+
+=== Seasonality: average orders per day by period
+
+PERIODE      DAYS_COUNT     ORDERS ORDERS_PER_DAY
+------------ ---------- ---------- --------------
+Fin d annee	     94      47572	    506.1
+Soldes hiver	     64      25926	    405.1
+Soldes ete	     62      22526	    363.3
+Hors periode	    511     103976	    203.5
+
+4 rows selected.
+
+=== Clients by number of orders
+
+ORDER	 CLIENTS MIN_ORDERS MAX_ORDERS TOTAL_ORDERS
+----- ---------- ---------- ---------- ------------
+0	    5588	  0	     0		  0
+1-5	    5581	  1	     5	      13885
+6-20	    6018	  6	    20	      72325
+21-99	    2713	 21	    47	      73565
+100+	     100	359	   470	      40225
+
+5 rows selected.
+
+=== Order statuses
+
+STATUT		 ORDERS        PCT
+------------ ---------- ----------
+LIVREE		 175690      87.85
+ANNULEE 	   9956       4.98
+EXPEDIEE	   7005        3.5
+PAYEE		   5646       2.82
+EN_ATTENTE	   1703        .85
+
+5 rows selected.
+
+=== Lines per order, dates and historical prices
+
+ MIN_LINES  AVG_LINES  MAX_LINES
+---------- ---------- ----------
+	 1	 3.04	       5
+
+1 row selected.
+
+
+FIRST_ORDE LAST_ORDER
+---------- ----------
+2024-01-01 2025-12-31
+
+1 row selected.
+
+
+PCT_LINES_PRICE_DIFFERS
+-----------------------
+		   62.1
+
+1 row selected.
+
+=== Fingerprints
+
+TABLE_NAME		   FINGERPRINT
+--------------- ----------------------
+CLIENTS 		42831751795867
+PRODUITS		10800049889698
+COMMANDES	       429338505293295
+LIGNES_COMMANDE       1305776701323560
+
+4 rows selected.
+
+
+Session altered.
+
+
+Session altered.
+
+
+TABLE_NAME	 ROW_COUNT
+--------------- ----------
+CLIENTS 	     20000
+CATEGORIES		30
+PRODUITS	      5000
+COMMANDES	    200000
+LIGNES_COMMANDE     607582
+
+5 rows selected.
+
+
+no rows selected
+
+
+ORDERS_WITHOUT_LINES
+--------------------
+		   0
+
+1 row selected.
+

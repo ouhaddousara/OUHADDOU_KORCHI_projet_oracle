@@ -111,7 +111,19 @@ Distributions du jeu `full`, telles que mesurées par les requêtes de contrôle
 | Clients occasionnels | 11 169 clients ont 5 commandes ou moins, dont 5 588 aucune |
 | Statuts | 4,98 % de commandes annulées |
 
-Sur la machine de référence (conteneur Docker), la génération `full` dure environ 22 secondes et la reconstruction complète environ 27 secondes.
+Sur la machine de référence (conteneur Docker), la génération `full` dure environ 22 secondes et la reconstruction complète de 24 à 27 secondes. Le jeu `small` se charge en 3 secondes environ.
+
+Les volumes, les distributions, l'intégrité et les sommes de contrôle se vérifient à tout moment, sans rien modifier :
+
+```powershell
+.\run.ps1 -Script 02_controle.sql
+```
+
+```bash
+bash run.sh 02_controle.sql
+```
+
+Les sorties d'exécution sont conservées dans [`resultats/`](resultats/00_synthese_A1_A2.md).
 
 Le test de fumée ne doit signaler aucune contrainte désactivée ou non validée, ni aucune commande sans ligne.
 
@@ -129,6 +141,7 @@ Aucun mot de passe n'est stocké dans le dépôt.
 
 ```
 ├── docs/            sujet, contrat d'équipe, guide d'installation
+├── resultats/       sorties d'exécution et synthèses
 ├── sql/             scripts numérotés et script maître
 ├── run.ps1          exécution dans le conteneur Docker
 ├── run.sh           exécution dans la machine virtuelle
