@@ -1,0 +1,6 @@
+cpu: Intel(R) Core(TM) i5-10310U CPU @ 1.70GHz
+ram_gb: 31.8
+host_cpu_load_pct_before: 10
+running containers:
+oracle-free cpu=6.06% mem=2.82GiB / 15.62GiB
+host_cpu_load_pct_after: 14
