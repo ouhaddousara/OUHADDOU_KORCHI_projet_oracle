@@ -10,8 +10,7 @@ Projet de fin de module, cycle ingénieur LSI (FST Tanger). Sujet : [`docs/sujet
 |---|---|
 | Environnement, tablespace, schéma propriétaire | Base en place |
 | Schéma relationnel et contraintes | En place |
-| Jeu de données de développement et test de fumée | En place |
-| Génération des données aux volumes cibles | À faire |
+| Génération des données aux volumes cibles et test de fumée | En place |
 | Rôles, vues et comptes de test | À faire |
 | Récupération après incident | À faire |
 | Comptes, audit, données personnelles, injection SQL | À faire |
@@ -77,22 +76,44 @@ bash run.sh 99_smoke_test.sql
 |---|---|
 | `00_environnement.sql` | Tablespace `TS_COMMERCE` et schéma `COMMERCE` |
 | `01_schema.sql` | Tables, contraintes et index de référence |
-| `90_dev_seed.sql` | Petit jeu de données déterministe, pour le développement |
+| `02_chargement.sql` | Génération des données (graine fixe) et contrôle des distributions |
 | `99_smoke_test.sql` | Comptages, état des contraintes, commandes sans ligne |
 
-## Résultat attendu
+## Données
 
-| Table | Lignes (jeu de développement) |
+| Table | `full` (par défaut) | `small` |
+|---|---|---|
+| `CLIENTS` | 20 000 | 1 000 |
+| `CATEGORIES` | 30 | 30 |
+| `PRODUITS` | 5 000 | 500 |
+| `COMMANDES` (2024 et 2025) | 200 000 | 10 000 |
+| `LIGNES_COMMANDE` | 607 582 | 30 499 |
+
+Le mode `small` sert au développement, jamais aux mesures de performance. Il se charge après une première construction :
+
+```powershell
+.\run.ps1 -Script 02_chargement_small.sql
+```
+
+```bash
+bash run.sh 02_chargement_small.sql
+```
+
+`.\run.ps1 -Script 02_chargement.sql` (ou `bash run.sh 02_chargement.sql`) recharge le volume `full`.
+
+Distributions du jeu `full`, telles que mesurées par les requêtes de contrôle du script :
+
+| Aspect | Mesure |
 |---|---|
-| `CLIENTS` | 200 |
-| `CATEGORIES` | 20 |
-| `PRODUITS` | 100 |
-| `COMMANDES` | 2 000 |
-| `LIGNES_COMMANDE` | 6 000 |
+| Popularité | 20 % des produits représentent 80 % des quantités vendues |
+| Saisonnalité | 506 commandes par jour en fin d'année, 405 et 363 pendant les soldes, 204 hors période |
+| Gros clients | 100 clients ont entre 359 et 470 commandes chacun |
+| Clients occasionnels | 11 169 clients ont 5 commandes ou moins, dont 5 588 aucune |
+| Statuts | 4,98 % de commandes annulées |
+
+Sur la machine de référence (conteneur Docker), la génération `full` dure environ 22 secondes et la reconstruction complète environ 27 secondes.
 
 Le test de fumée ne doit signaler aucune contrainte désactivée ou non validée, ni aucune commande sans ligne.
-
-La durée du chargement aux volumes cibles sera indiquée après sa mesure.
 
 ## Comptes
 
