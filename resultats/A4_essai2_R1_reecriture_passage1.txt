@@ -1,0 +1,189 @@
+host_cpu_load_pct_before: 19
+################ TRIAL 2 - R1 GROS (id_client=4895)
+AVANT elapsed ms per run: 1.81 1.54 1.45 1.53 1.53 1.45 1.63 1.74 1.70 1.72 2.23 1.66 1.76 1.44 1.52 1.42 1.45 1.34 1.41 1.37 1.48
+AVANT MEDIAN_MS=1.53 MIN_MS=1.34 MAX_MS=2.23 CONSISTENT_GETS=882 ROWS_RETURNED=20
+APRES elapsed ms per run: 7.85 0.32 0.32 0.42 0.35 0.34 0.43 0.54 0.63 0.44 0.41 0.40 0.38 0.46 0.37 0.45 0.30 0.25 0.29 0.43 0.29
+APRES MEDIAN_MS=0.40 MIN_MS=0.25 MAX_MS=7.85 CONSISTENT_GETS=121 ROWS_RETURNED=20
+
+--- Plan A4E2_PLAN_AVANT_GROS
+SQL_ID  73rxp60rdgxkb, child number 0
+-------------------------------------
+SELECT /*+ GATHER_PLAN_STATISTICS */ /* A4E2_PLAN_AVANT_GROS */
+c.id_commande, c.date_commande, c.statut,        SUM(l.quantite *
+l.prix_unitaire) AS montant FROM commandes c JOIN lignes_commande l ON
+l.id_commande = c.id_commande WHERE c.id_client = :id_client   AND
+c.date_commande >= :date_debut   AND c.date_commande <  :date_fin GROUP
+BY c.id_commande, c.date_commande, c.statut ORDER BY c.date_commande
+DESC, c.id_commande DESC FETCH FIRST 20 ROWS ONLY
+Plan hash value: 123741276
+-----------------------------------------------------------------------------------------------------------------------------------------------------------
+| Id  | Operation                                 | Name                     | Starts | E-Rows | A-Rows |   A-Time   | Buffers |  OMem |  1Mem | Used-Mem |
+-----------------------------------------------------------------------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT                          |                          |      1 |        |     20 |00:00:00.01 |     882 |       |       |          |
+|*  1 |  COUNT STOPKEY                            |                          |      1 |        |     20 |00:00:00.01 |     882 |       |       |          |
+|   2 |   VIEW                                    |                          |      1 |      1 |     20 |00:00:00.01 |     882 |       |       |          |
+|*  3 |    SORT GROUP BY STOPKEY                  |                          |      1 |      1 |     20 |00:00:00.01 |     882 |  2048 |  2048 | 2048  (0)|
+|*  4 |     FILTER                                |                          |      1 |        |    750 |00:00:00.01 |     882 |       |       |          |
+|   5 |      NESTED LOOPS                         |                          |      1 |     21 |    750 |00:00:00.01 |     882 |       |       |          |
+|   6 |       NESTED LOOPS                        |                          |      1 |     21 |    750 |00:00:00.01 |     669 |       |       |          |
+|   7 |        TABLE ACCESS BY INDEX ROWID BATCHED| COMMANDES                |      1 |      7 |    242 |00:00:00.01 |     179 |       |       |          |
+|*  8 |         INDEX RANGE SCAN DESCENDING       | IX_COMMANDES_CLIENT_DATE |      1 |      7 |    242 |00:00:00.01 |       4 |       |       |          |
+|*  9 |        INDEX RANGE SCAN                   | PK_LIGNES_COMMANDE       |    242 |      3 |    750 |00:00:00.01 |     490 |       |       |          |
+|* 10 |       TABLE ACCESS BY INDEX ROWID         | LIGNES_COMMANDE          |    750 |      3 |    750 |00:00:00.01 |     213 |       |       |          |
+-----------------------------------------------------------------------------------------------------------------------------------------------------------
+Predicate Information (identified by operation id):
+---------------------------------------------------
+1 - filter(ROWNUM<=20)
+3 - filter(ROWNUM<=20)
+4 - filter(:DATE_FIN>:DATE_DEBUT)
+8 - access("C"."ID_CLIENT"=:ID_CLIENT AND "C"."DATE_COMMANDE"<:DATE_FIN AND "C"."DATE_COMMANDE">=:DATE_DEBUT)
+filter(("C"."DATE_COMMANDE"<:DATE_FIN AND "C"."DATE_COMMANDE">=:DATE_DEBUT))
+9 - access("L"."ID_COMMANDE"="C"."ID_COMMANDE")
+10 - filter(TRUNC("QUANTITE")>0)
+
+--- Plan A4E2_PLAN_APRES_GROS
+SQL_ID  6u11tyqn6v3dx, child number 0
+-------------------------------------
+SELECT /*+ GATHER_PLAN_STATISTICS */ /* A4E2_PLAN_APRES_GROS */
+d.id_commande, d.date_commande, d.statut,        SUM(l.quantite *
+l.prix_unitaire) AS montant FROM (SELECT c.id_commande,
+c.date_commande, c.statut       FROM commandes c       WHERE
+c.id_client = :id_client         AND c.date_commande >= :date_debut
+AND c.date_commande <  :date_fin         AND EXISTS (SELECT 1 FROM
+lignes_commande e                     WHERE e.id_commande =
+c.id_commande)       ORDER BY c.date_commande DESC, c.id_commande DESC
+FETCH FIRST 20 ROWS ONLY) d JOIN lignes_commande l ON
+l.id_commande = d.id_commande GROUP BY d.id_commande, d.date_commande,
+d.statut ORDER BY d.date_commande DESC, d.id_commande DESC
+Plan hash value: 4208740991
+------------------------------------------------------------------------------------------------------------------------------------------------------
+| Id  | Operation                            | Name                     | Starts | E-Rows | A-Rows |   A-Time   | Buffers |  OMem |  1Mem | Used-Mem |
+------------------------------------------------------------------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT                     |                          |      1 |        |     20 |00:00:00.01 |     120 |       |       |          |
+|   1 |  SORT GROUP BY                       |                          |      1 |      1 |     20 |00:00:00.01 |     120 |  2048 |  2048 | 2048  (0)|
+|   2 |   NESTED LOOPS                       |                          |      1 |     21 |     71 |00:00:00.01 |     120 |       |       |          |
+|   3 |    NESTED LOOPS                      |                          |      1 |     21 |     71 |00:00:00.01 |     102 |       |       |          |
+|   4 |     VIEW                             |                          |      1 |      7 |     20 |00:00:00.01 |      60 |       |       |          |
+|*  5 |      COUNT STOPKEY                   |                          |      1 |        |     20 |00:00:00.01 |      60 |       |       |          |
+|   6 |       VIEW                           |                          |      1 |      7 |     20 |00:00:00.01 |      60 |       |       |          |
+|*  7 |        FILTER                        |                          |      1 |        |     20 |00:00:00.01 |      60 |       |       |          |
+|   8 |         NESTED LOOPS SEMI            |                          |      1 |      7 |     20 |00:00:00.01 |      60 |       |       |          |
+|   9 |          TABLE ACCESS BY INDEX ROWID | COMMANDES                |      1 |      7 |     20 |00:00:00.01 |      18 |       |       |          |
+|* 10 |           INDEX RANGE SCAN DESCENDING| IX_COMMANDES_CLIENT_DATE |      1 |      7 |     20 |00:00:00.01 |       3 |       |       |          |
+|* 11 |          INDEX RANGE SCAN            | PK_LIGNES_COMMANDE       |     20 |      3 |     20 |00:00:00.01 |      42 |       |       |          |
+|* 12 |     INDEX RANGE SCAN                 | PK_LIGNES_COMMANDE       |     20 |      3 |     71 |00:00:00.01 |      42 |       |       |          |
+|* 13 |    TABLE ACCESS BY INDEX ROWID       | LIGNES_COMMANDE          |     71 |      3 |     71 |00:00:00.01 |      18 |       |       |          |
+------------------------------------------------------------------------------------------------------------------------------------------------------
+Predicate Information (identified by operation id):
+---------------------------------------------------
+5 - filter(ROWNUM<=20)
+7 - filter(:DATE_FIN>:DATE_DEBUT)
+10 - access("C"."ID_CLIENT"=:ID_CLIENT AND "C"."DATE_COMMANDE"<:DATE_FIN AND "C"."DATE_COMMANDE">=:DATE_DEBUT)
+filter(("C"."DATE_COMMANDE"<:DATE_FIN AND "C"."DATE_COMMANDE">=:DATE_DEBUT))
+11 - access("E"."ID_COMMANDE"="C"."ID_COMMANDE")
+12 - access("L"."ID_COMMANDE"="D"."ID_COMMANDE")
+13 - filter(TRUNC("QUANTITE")>0)
+
+################ TRIAL 2 - R1 TYPIQUE (id_client=7)
+AVANT elapsed ms per run: 0.17 0.14 0.16 0.21 0.23 0.13 0.14 0.22 0.17 0.15 0.15 0.23 0.25 0.14 0.13 0.14 0.18 0.18 0.23 1.52 0.14
+AVANT MEDIAN_MS=0.17 MIN_MS=0.13 MAX_MS=1.52 CONSISTENT_GETS=27 ROWS_RETURNED=5
+APRES elapsed ms per run: 0.15 0.16 0.19 0.23 0.18 0.18 0.19 0.21 0.18 0.17 0.18 0.22 0.20 0.16 0.20 0.17 0.19 0.46 0.27 0.34 0.14
+APRES MEDIAN_MS=0.19 MIN_MS=0.14 MAX_MS=0.46 CONSISTENT_GETS=39 ROWS_RETURNED=5
+
+--- Plan A4E2_PLAN_AVANT_TYPIQUE
+SQL_ID  5mqf7xm422qkv, child number 0
+-------------------------------------
+SELECT /*+ GATHER_PLAN_STATISTICS */ /* A4E2_PLAN_AVANT_TYPIQUE */
+c.id_commande, c.date_commande, c.statut,        SUM(l.quantite *
+l.prix_unitaire) AS montant FROM commandes c JOIN lignes_commande l ON
+l.id_commande = c.id_commande WHERE c.id_client = :id_client   AND
+c.date_commande >= :date_debut   AND c.date_commande <  :date_fin GROUP
+BY c.id_commande, c.date_commande, c.statut ORDER BY c.date_commande
+DESC, c.id_commande DESC FETCH FIRST 20 ROWS ONLY
+Plan hash value: 123741276
+-----------------------------------------------------------------------------------------------------------------------------------------------------------
+| Id  | Operation                                 | Name                     | Starts | E-Rows | A-Rows |   A-Time   | Buffers |  OMem |  1Mem | Used-Mem |
+-----------------------------------------------------------------------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT                          |                          |      1 |        |      5 |00:00:00.01 |      27 |       |       |          |
+|*  1 |  COUNT STOPKEY                            |                          |      1 |        |      5 |00:00:00.01 |      27 |       |       |          |
+|   2 |   VIEW                                    |                          |      1 |      1 |      5 |00:00:00.01 |      27 |       |       |          |
+|*  3 |    SORT GROUP BY STOPKEY                  |                          |      1 |      1 |      5 |00:00:00.01 |      27 |  2048 |  2048 | 2048  (0)|
+|*  4 |     FILTER                                |                          |      1 |        |     16 |00:00:00.01 |      27 |       |       |          |
+|   5 |      NESTED LOOPS                         |                          |      1 |     21 |     16 |00:00:00.01 |      27 |       |       |          |
+|   6 |       NESTED LOOPS                        |                          |      1 |     21 |     16 |00:00:00.01 |      21 |       |       |          |
+|   7 |        TABLE ACCESS BY INDEX ROWID BATCHED| COMMANDES                |      1 |      7 |      5 |00:00:00.01 |       8 |       |       |          |
+|*  8 |         INDEX RANGE SCAN DESCENDING       | IX_COMMANDES_CLIENT_DATE |      1 |      7 |      5 |00:00:00.01 |       3 |       |       |          |
+|*  9 |        INDEX RANGE SCAN                   | PK_LIGNES_COMMANDE       |      5 |      3 |     16 |00:00:00.01 |      13 |       |       |          |
+|* 10 |       TABLE ACCESS BY INDEX ROWID         | LIGNES_COMMANDE          |     16 |      3 |     16 |00:00:00.01 |       6 |       |       |          |
+-----------------------------------------------------------------------------------------------------------------------------------------------------------
+Predicate Information (identified by operation id):
+---------------------------------------------------
+1 - filter(ROWNUM<=20)
+3 - filter(ROWNUM<=20)
+4 - filter(:DATE_FIN>:DATE_DEBUT)
+8 - access("C"."ID_CLIENT"=:ID_CLIENT AND "C"."DATE_COMMANDE"<:DATE_FIN AND "C"."DATE_COMMANDE">=:DATE_DEBUT)
+filter(("C"."DATE_COMMANDE"<:DATE_FIN AND "C"."DATE_COMMANDE">=:DATE_DEBUT))
+9 - access("L"."ID_COMMANDE"="C"."ID_COMMANDE")
+10 - filter(TRUNC("QUANTITE")>0)
+
+--- Plan A4E2_PLAN_APRES_TYPIQUE
+SQL_ID  d2659y7jmrqb9, child number 0
+-------------------------------------
+SELECT /*+ GATHER_PLAN_STATISTICS */ /* A4E2_PLAN_APRES_TYPIQUE */
+d.id_commande, d.date_commande, d.statut,        SUM(l.quantite *
+l.prix_unitaire) AS montant FROM (SELECT c.id_commande,
+c.date_commande, c.statut       FROM commandes c       WHERE
+c.id_client = :id_client         AND c.date_commande >= :date_debut
+AND c.date_commande <  :date_fin         AND EXISTS (SELECT 1 FROM
+lignes_commande e                     WHERE e.id_commande =
+c.id_commande)       ORDER BY c.date_commande DESC, c.id_commande DESC
+FETCH FIRST 20 ROWS ONLY) d JOIN lignes_commande l ON
+l.id_commande = d.id_commande GROUP BY d.id_commande, d.date_commande,
+d.statut ORDER BY d.date_commande DESC, d.id_commande DESC
+Plan hash value: 4208740991
+------------------------------------------------------------------------------------------------------------------------------------------------------
+| Id  | Operation                            | Name                     | Starts | E-Rows | A-Rows |   A-Time   | Buffers |  OMem |  1Mem | Used-Mem |
+------------------------------------------------------------------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT                     |                          |      1 |        |      5 |00:00:00.01 |      39 |       |       |          |
+|   1 |  SORT GROUP BY                       |                          |      1 |      1 |      5 |00:00:00.01 |      39 |  2048 |  2048 | 2048  (0)|
+|   2 |   NESTED LOOPS                       |                          |      1 |     21 |     16 |00:00:00.01 |      39 |       |       |          |
+|   3 |    NESTED LOOPS                      |                          |      1 |     21 |     16 |00:00:00.01 |      33 |       |       |          |
+|   4 |     VIEW                             |                          |      1 |      7 |      5 |00:00:00.01 |      20 |       |       |          |
+|*  5 |      COUNT STOPKEY                   |                          |      1 |        |      5 |00:00:00.01 |      20 |       |       |          |
+|   6 |       VIEW                           |                          |      1 |      7 |      5 |00:00:00.01 |      20 |       |       |          |
+|*  7 |        FILTER                        |                          |      1 |        |      5 |00:00:00.01 |      20 |       |       |          |
+|   8 |         NESTED LOOPS SEMI            |                          |      1 |      7 |      5 |00:00:00.01 |      20 |       |       |          |
+|   9 |          TABLE ACCESS BY INDEX ROWID | COMMANDES                |      1 |      7 |      5 |00:00:00.01 |       8 |       |       |          |
+|* 10 |           INDEX RANGE SCAN DESCENDING| IX_COMMANDES_CLIENT_DATE |      1 |      7 |      5 |00:00:00.01 |       3 |       |       |          |
+|* 11 |          INDEX RANGE SCAN            | PK_LIGNES_COMMANDE       |      5 |      3 |      5 |00:00:00.01 |      12 |       |       |          |
+|* 12 |     INDEX RANGE SCAN                 | PK_LIGNES_COMMANDE       |      5 |      3 |     16 |00:00:00.01 |      13 |       |       |          |
+|* 13 |    TABLE ACCESS BY INDEX ROWID       | LIGNES_COMMANDE          |     16 |      3 |     16 |00:00:00.01 |       6 |       |       |          |
+------------------------------------------------------------------------------------------------------------------------------------------------------
+Predicate Information (identified by operation id):
+---------------------------------------------------
+5 - filter(ROWNUM<=20)
+7 - filter(:DATE_FIN>:DATE_DEBUT)
+10 - access("C"."ID_CLIENT"=:ID_CLIENT AND "C"."DATE_COMMANDE"<:DATE_FIN AND "C"."DATE_COMMANDE">=:DATE_DEBUT)
+filter(("C"."DATE_COMMANDE"<:DATE_FIN AND "C"."DATE_COMMANDE">=:DATE_DEBUT))
+11 - access("E"."ID_COMMANDE"="C"."ID_COMMANDE")
+12 - access("L"."ID_COMMANDE"="D"."ID_COMMANDE")
+13 - filter(TRUNC("QUANTITE")>0)
+
+=== Equivalence on the generated data (expected: 0 and 0)
+GROS rewrite: rows_reference=20 rows_other=20 reference_minus_other=0 other_minus_reference=0
+TYPIQUE rewrite: rows_reference=5 rows_other=5 reference_minus_other=0 other_minus_reference=0
+
+=== Same comparison with a most recent order without lines
+GROS rewrite: rows_reference=20 rows_other=20 reference_minus_other=0 other_minus_reference=0
+TYPIQUE rewrite: rows_reference=5 rows_other=5 reference_minus_other=0 other_minus_reference=0
+GROS without EXISTS: rows_reference=20 rows_other=19 reference_minus_other=1 other_minus_reference=0
+TYPIQUE without EXISTS: rows_reference=5 rows_other=5 reference_minus_other=0 other_minus_reference=0
+
+PL/SQL procedure successfully completed.
+
+=== Orders without lines left after the test (expected: 0)
+
+ORDERS_WITHOUT_LINES
+--------------------
+                   0
+

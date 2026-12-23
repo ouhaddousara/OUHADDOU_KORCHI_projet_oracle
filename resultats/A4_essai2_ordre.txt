@@ -1,0 +1,15 @@
+GROS: rows_before=20 rows_after=20 avant_minus_apres=0 apres_minus_avant=0
+TYPIQUE: rows_before=5 rows_after=5 avant_minus_apres=0 apres_minus_avant=0
+GROS rewrite: rows_reference=20 rows_other=20 reference_minus_other=0 other_minus_reference=0
+TYPIQUE rewrite: rows_reference=5 rows_other=5 reference_minus_other=0 other_minus_reference=0
+GROS rewrite: rows_reference=20 rows_other=20 reference_minus_other=0 other_minus_reference=0
+TYPIQUE rewrite: rows_reference=5 rows_other=5 reference_minus_other=0 other_minus_reference=0
+GROS without EXISTS: rows_reference=20 rows_other=19 reference_minus_other=1 other_minus_reference=0
+TYPIQUE without EXISTS: rows_reference=5 rows_other=5 reference_minus_other=0 other_minus_reference=0
+=== Row order (expected: 0 differing positions)
+GROS order: rows=20/20 positions_differing=0 first_ids=199791,199520,198947
+TYPIQUE order: rows=5/5 positions_differing=0 first_ids=183148,174669,173494
+=== Row order with two orders on the same timestamp
+GROS order: rows=20/20 positions_differing=0 first_ids=-3,-4,199791
+ORDERS_WITHOUT_LINES
+                   0

@@ -105,3 +105,6 @@ WHERE i.owner = 'COMMERCE' AND i.table_name = 'COMMANDES'
 ORDER BY i.index_name;
 
 DROP TABLE r1_avant PURGE;
+
+-- Trial 2: SQL rewrite of R1, with the index of trial 1 in place.
+@@08_essai2_reecriture_r1.sql
