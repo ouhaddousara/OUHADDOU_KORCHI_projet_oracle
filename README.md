@@ -14,7 +14,7 @@ Projet de fin de module, cycle ingénieur LSI (FST Tanger). Sujet : [`docs/sujet
 | Rôles, vues et comptes de test | À faire |
 | Récupération après incident | À faire |
 | Comptes, audit, données personnelles, injection SQL | À faire |
-| Diagnostic, optimisations et mesures | À faire |
+| Diagnostic, optimisations et mesures | En place sous Docker ; reproduction sur la machine virtuelle à faire |
 | Rapport technique | À faire |
 
 ## Modèle de données
@@ -78,6 +78,9 @@ bash run.sh 99_smoke_test.sql
 | `01_schema.sql` | Tables, contraintes et index de référence |
 | `02_chargement.sql` | Génération des données (graine fixe) et contrôle des distributions |
 | `99_smoke_test.sql` | Comptages, état des contraintes, commandes sans ligne |
+| `07_requetes_reference.sql` | Plans et mesures de référence des requêtes R1 à R3 |
+| `08_optimisations.sql` | Essais d’optimisation, retenus ou rejetés |
+| `09_mesures.sql` | Mesures avant / après et coût de l’index à l’insertion |
 
 ## Données
 
@@ -111,7 +114,7 @@ Distributions du jeu `full`, telles que mesurées par les requêtes de contrôle
 | Clients occasionnels | 11 169 clients ont 5 commandes ou moins, dont 5 588 aucune |
 | Statuts | 4,98 % de commandes annulées |
 
-Sur la machine de référence (conteneur Docker), la génération `full` dure environ 22 secondes et la reconstruction complète de 24 à 27 secondes. Le jeu `small` se charge en 3 secondes environ.
+Sur la machine de référence (conteneur Docker), la génération `full` dure environ 22 secondes et la reconstruction complète, mesures comprises, environ 200 secondes. Le jeu `small` se charge en 3 secondes environ.
 
 Les volumes, les distributions, l'intégrité et les sommes de contrôle se vérifient à tout moment, sans rien modifier :
 
@@ -126,6 +129,16 @@ bash run.sh 02_controle.sql
 Les sorties d'exécution sont conservées dans [`resultats/`](resultats/00_synthese_A1_A2.md).
 
 Le test de fumée ne doit signaler aucune contrainte désactivée ou non validée, ni aucune commande sans ligne.
+
+## Optimisations
+
+| Requête | Changement retenu | Effet mesuré |
+|---|---|---|
+| R1, dernières commandes d’un client | Index composite et réécriture | Gros client : 1 035 → 121 lectures logiques, 2,92 → 0,53 ms. Client typique : 29 → 39 lectures |
+| R2, chiffre d’affaires par mois et catégorie | Indicateur sur l’ordre de la jointure | 12 mois : 668,55 → 225,83 ms, plus de débordement en espace temporaire |
+| R3, produits les plus vendus | Aucun : index testé puis supprimé | Inchangé |
+
+Temps médians de `09_mesures.sql`. L’index ajouté occupe 7 Mo et ralentit les insertions. Détails : [essais](resultats/A4_synthese.md), [mesures finales](resultats/A5_synthese.md).
 
 ## Comptes
 
