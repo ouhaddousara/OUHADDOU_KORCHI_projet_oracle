@@ -1,6 +1,6 @@
 # Contrat d'équipe
 
-À relire et valider à deux avant de se séparer. Tout changement ensuite est annoncé à l'autre.
+Décisions communes aux deux membres. Tout changement est annoncé à l'autre membre.
 
 ## Noms
 
@@ -16,14 +16,19 @@
 
 ## Environnements
 
-Sara utilise Docker, Alaa une machine virtuelle VirtualBox. Aucun chemin de fichier n'est écrit en dur dans les scripts. Les mesures de performance du rapport viennent d'une seule machine (celle de Sara), qui est précisée.
+| Membre | Environnement |
+|---|---|
+| Sara | Conteneur Docker |
+| Alaa | Machine virtuelle VirtualBox |
+
+Aucun chemin de fichier n'est écrit en dur dans les scripts. Les mesures de performance du rapport proviennent d'une seule machine (celle de Sara), précisée dans le rapport.
 
 ## Décisions
 
 | Sujet | Décision | Raison |
 |---|---|---|
 | Montant d'une commande | Calculé depuis les lignes, jamais stocké | Aucune incohérence possible |
-| Prix historique | L'opérateur n'insère pas directement : il passe par un package `PKG_COMMANDE` qui lit le prix dans `PRODUITS` | Il ne peut pas saisir un prix arbitraire |
+| Prix historique | L'opérateur n'insère pas directement : il passe par un package `PKG_COMMANDE` qui lit le prix dans `PRODUITS` | Aucun prix arbitraire ne peut être saisi |
 | E-mail | Stocké en minuscules, unique | Unicité insensible à la casse |
 | Quantité | `NUMBER` avec contrôle d'entier | `NUMBER(6)` arrondirait 1,5 sans erreur |
 | Suppressions | Pas de `ON DELETE CASCADE` | Chaque suppression est explicite et auditable |
@@ -31,7 +36,9 @@ Sara utilise Docker, Alaa une machine virtuelle VirtualBox. Aucun chemin de fich
 | Identifiants | Identité `BY DEFAULT ON NULL` | Le générateur fixe les identifiants, puis recale la séquence |
 | Reporting | Vues créées dans `03_acces.sql` | Pas d'accès aux tables |
 
-## Vues de reporting (B les crée, A peut compter dessus)
+## Vues de reporting
+
+Créées par le rôle B, utilisables par le rôle A.
 
 | Vue | Colonnes |
 |---|---|
@@ -50,5 +57,5 @@ Sara utilise Docker, Alaa une machine virtuelle VirtualBox. Aucun chemin de fich
 | `00_environnement.sql`, `03` à `06` | Alaa |
 | `90_dev_seed.sql`, `99_smoke_test.sql` | Commun |
 
-`00_environnement.sql` est fourni comme point de départ, puis Alaa en est responsable.
-`90_dev_seed.sql` sert seulement à démarrer : `02_chargement.sql` le remplacera dans `run_all.sql`.
+`00_environnement.sql` est fourni comme point de départ, sous la responsabilité d'Alaa.
+`90_dev_seed.sql` sert uniquement au démarrage : `02_chargement.sql` le remplacera dans `run_all.sql`.
