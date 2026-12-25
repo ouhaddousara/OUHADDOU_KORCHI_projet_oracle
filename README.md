@@ -179,6 +179,29 @@ dans `PRODUITS`, de sorte qu'aucun prix arbitraire ne peut être saisi. Le
 reporting ne voit `CLIENTS` qu'à travers `V_CLIENTS_ANONYMES`, où l'adresse
 électronique est remplacée par son empreinte SHA-256.
 
+## Stockage
+
+Relevé de `10_stockage.sql` après les optimisations, jeu `full`.
+
+| Segment | Taille |
+|---|---|
+| `LIGNES_COMMANDE` | 15 Mo |
+| `COMMANDES` | 6,56 Mo |
+| `CLIENTS` | 2 Mo |
+| `PRODUITS`, `CATEGORIES` | 0,31 Mo |
+| **Total des tables** | **23,88 Mo** |
+| `PK_LIGNES_COMMANDE` | 17 Mo |
+| `IX_COMMANDES_CLIENT_DATE` | 6,44 Mo |
+| `IX_COMMANDES_CLIENT` | 3,69 Mo |
+| `PK_COMMANDES` | 3,06 Mo |
+| Autres index | 2,69 Mo |
+| **Total des index** | **32,88 Mo** |
+
+Les index occupent plus d'espace que les tables, 32,88 Mo contre 23,88 Mo. La
+clé primaire de `LIGNES_COMMANDE`, composée de deux colonnes sur une table de
+607 582 lignes, pèse à elle seule davantage que la table qu'elle indexe. Le
+schéma occupe 56,75 Mo sur les 500 Mo alloués au tablespace.
+
 ## Sécurité
 
 `PROFIL_APPLI` verrouille un compte après cinq échecs de connexion et refuse
