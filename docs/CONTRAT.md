@@ -12,6 +12,8 @@ Décisions communes aux deux membres. Tout changement est annoncé à l'autre me
 | Rôles | `ROLE_OPERATEUR`, `ROLE_REPORTING` |
 | Comptes de test | `APP_OPERATEUR`, `APP_REPORTING` |
 | Profil | `PROFIL_APPLI` |
+| Package de commande | `PKG_COMMANDE` |
+| Politiques d'audit | `POL_SUPPRESSION_COMMANDES`, `POL_MODIFICATION_PRIX`, `POL_ECHECS_CONNEXION` |
 | Contraintes et index | préfixes `PK_`, `FK_`, `UQ_`, `CK_`, `IX_` |
 
 ## Environnements
@@ -19,7 +21,10 @@ Décisions communes aux deux membres. Tout changement est annoncé à l'autre me
 | Membre | Environnement |
 |---|---|
 | Sara | Conteneur Docker |
-| Alaa | Machine virtuelle VirtualBox |
+| Alaa | Conteneur Docker |
+
+Les deux membres utilisent la même image Oracle Free en version figée, ce qui
+renforce la reproductibilité exigée par le sujet.
 
 Aucun chemin de fichier n'est écrit en dur dans les scripts. Les mesures de performance du rapport proviennent d'une seule machine (celle de Sara), précisée dans le rapport.
 
@@ -54,8 +59,17 @@ Créées par le rôle B, utilisables par le rôle A.
 |---|---|
 | `01_schema.sql`, `_session.sql`, `run_all.sql`, `run.ps1`, `run.sh` | Commun (accord des deux) |
 | `02_chargement.sql`, `07` à `09` | Sara |
-| `00_environnement.sql`, `03` à `06` | Alaa |
+| `00_environnement.sql`, `03` à `06`, `10_stockage.sql` | Alaa |
+| `_mots_de_passe.exemple.sql` | Alaa |
 | `90_dev_seed.sql`, `99_smoke_test.sql` | Commun |
 
 `00_environnement.sql` est fourni comme point de départ, sous la responsabilité d'Alaa.
 `90_dev_seed.sql` sert uniquement au démarrage : `02_chargement.sql` le remplacera dans `run_all.sql`.
+
+## Mots de passe
+
+Les mots de passe des comptes de test ne sont jamais versionnés. Chaque poste
+crée son propre `sql/_mots_de_passe.sql` à partir de
+`sql/_mots_de_passe.exemple.sql` ; `.gitignore` l'exclut du dépôt. Les scripts
+`03` à `06` l'incluent et y lisent aussi l'identifiant de connexion à la PDB,
+ce qui évite d'écrire un nom d'hôte en dur.

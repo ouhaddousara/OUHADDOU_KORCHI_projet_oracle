@@ -11,9 +11,9 @@ Projet de fin de module, cycle ingénieur LSI (FST Tanger). Sujet : [`docs/sujet
 | Environnement, tablespace, schéma propriétaire | Base en place |
 | Schéma relationnel et contraintes | En place |
 | Génération des données aux volumes cibles et test de fumée | En place |
-| Rôles, vues et comptes de test | À faire |
-| Récupération après incident | À faire |
-| Comptes, audit, données personnelles, injection SQL | À faire |
+| Rôles, vues et comptes de test | En place |
+| Récupération après incident | En place |
+| Comptes, audit, données personnelles, injection SQL | En place |
 | Diagnostic, optimisations et mesures | En place sous Docker ; reproduction sur la machine virtuelle à faire |
 | Rapport technique | À faire |
 
@@ -40,7 +40,7 @@ Choix de conception (détaillés dans [`docs/CONTRAT.md`](docs/CONTRAT.md)) :
 - Git
 - L'un des deux environnements :
   - Docker sous Windows, conteneur `oracle-free` ([guide d'installation](docs/INSTALL_ORACLE.md))
-  - Oracle installé dans une machine virtuelle VirtualBox
+  - Oracle installé dans une machine virtuelle
 
 ## Démarrage rapide
 
@@ -49,6 +49,18 @@ Choix de conception (détaillés dans [`docs/CONTRAT.md`](docs/CONTRAT.md)) :
 ```bash
 git clone https://github.com/ouhaddousara/OUHADDOU_KORCHI_projet_oracle.git
 cd OUHADDOU_KORCHI_projet_oracle
+```
+
+Les scripts `03` à `06` ont besoin des mots de passe des comptes de test, qui
+ne sont jamais versionnés. Copier le modèle et y mettre ses propres valeurs,
+d'au moins huit caractères mêlant lettres et chiffres :
+
+```powershell
+Copy-Item sql\_mots_de_passe.exemple.sql sql\_mots_de_passe.sql
+```
+
+```bash
+cp sql/_mots_de_passe.exemple.sql sql/_mots_de_passe.sql
 ```
 
 **Docker (PowerShell)**
@@ -78,9 +90,24 @@ bash run.sh 99_smoke_test.sql
 | `01_schema.sql` | Tables, contraintes et index de référence |
 | `02_chargement.sql` | Génération des données (graine fixe) et contrôle des distributions |
 | `99_smoke_test.sql` | Comptages, état des contraintes, commandes sans ligne |
+| `03_acces.sql` | Rôles, vues de reporting, `PKG_COMMANDE` et comptes de test |
+| `04_tests_acces.sql` | Opérations autorisées et refusées, pour chaque rôle |
+| `05_securite.sql` | Profil, verrouillage, privilèges `PUBLIC`, audit unifié, injection SQL |
+| `06_recuperation.sql` | Sauvegarde à T0, incident à T1, restauration et vérifications |
+| `10_stockage.sql` | Espace occupé par chaque table et chaque index |
 | `07_requetes_reference.sql` | Plans et mesures de référence des requêtes R1 à R3 |
 | `08_optimisations.sql` | Essais d’optimisation, retenus ou rejetés |
 | `09_mesures.sql` | Mesures avant / après et coût de l’index à l’insertion |
+| `10_stockage.sql` | Second relevé, après les optimisations |
+
+Le relevé de stockage est exécuté deux fois, après le chargement puis après les
+optimisations, afin de mesurer l'espace que coûtent les index ajoutés.
+
+`06_recuperation.sql` supprime volontairement un mois de commandes, puis le
+restaure. Ses contrôles sont bloquants : le script maître s'arrête si la
+restauration n'est pas conforme, plutôt que de poursuivre sur des données
+abîmées. La sauvegarde et la restauration ajoutent environ trois minutes à la
+reconstruction complète.
 
 ## Données
 
@@ -140,13 +167,61 @@ Le test de fumée ne doit signaler aucune contrainte désactivée ou non validé
 
 Temps médians de `09_mesures.sql`. L’index ajouté occupe 7 Mo et ralentit les insertions. Détails : [essais](resultats/A4_synthese.md), [mesures finales](resultats/A5_synthese.md).
 
+## Habilitations
+
+| Rôle | Peut | Ne peut pas |
+|---|---|---|
+| `ROLE_OPERATEUR` | Lire clients, catalogue et commandes ; créer une commande et ses lignes et changer son statut, par `PKG_COMMANDE` | Modifier un prix, supprimer une commande, écrire sans le package, créer un objet |
+| `ROLE_REPORTING` | Lire les cinq vues nécessaires à R1, R2 et R3 | Écrire, lire une table, lire une colonne identifiante |
+
+L'opérateur n'écrit jamais directement : `PKG_COMMANDE` lit le prix unitaire
+dans `PRODUITS`, de sorte qu'aucun prix arbitraire ne peut être saisi. Le
+reporting ne voit `CLIENTS` qu'à travers `V_CLIENTS_ANONYMES`, où l'adresse
+électronique est remplacée par son empreinte SHA-256.
+
+## Sécurité
+
+`PROFIL_APPLI` verrouille un compte après cinq échecs de connexion et refuse
+les mots de passe trop simples. Trois politiques d'audit unifié suivent les
+suppressions de commandes, les modifications de prix et les échecs de
+connexion ; elles permettent de retrouver l'auteur, l'heure, le poste et la
+requête d'une suppression.
+
+Auditer les écritures d'une table à fort trafic a été mesuré, puis écarté :
+l'insertion de 10 000 lignes passe de 0,42 à 5,50 secondes et produit 10 000
+traces, soit une par ordre SQL.
+
+Une procédure `RECHERCHER_CLIENTS` existe en deux versions. Celle qui
+concatène sa requête renvoie les 20 000 clients pour une valeur bien choisie ;
+celle qui emploie une variable de liaison en renvoie zéro. Seule la seconde
+est accordée à l'opérateur.
+
+## Récupération après incident
+
+Scénario imposé par le sujet, rejoué par `06_recuperation.sql` : sauvegarde du
+schéma par Data Pump, activité normale, puis suppression validée du mois le
+plus chargé.
+
+| Mesure | Valeur |
+|---|---|
+| Sauvegarde | 93,15 s |
+| Restauration et vérifications (RTO) | 95,92 s |
+| Données perdues (RPO) | 5 commandes, écrites entre T0 et T1 |
+| Incident | 15 817 commandes et 48 087 lignes, décembre 2024 |
+
+Après restauration, les comptages, la somme de contrôle des montants, l'absence
+de lignes orphelines et l'état des contraintes sont identiques à T0. Une
+requête `AS OF TIMESTAMP` montre que les lignes supprimées restaient
+accessibles dans l'undo : un `FLASHBACK TABLE` aurait donné un RPO nul, mais il
+dépend de la rétention de l'undo et ne remplace pas une sauvegarde.
+
 ## Comptes
 
 | Compte | Usage |
 |---|---|
 | `SYS` (authentification système) | Exécution des scripts, depuis le serveur de base de données |
 | `COMMERCE` | Propriétaire des objets, sans connexion |
-| `APP_OPERATEUR`, `APP_REPORTING` | Comptes de test, à créer avec les habilitations |
+| `APP_OPERATEUR`, `APP_REPORTING` | Comptes de test, créés par `03_acces.sql` |
 
 Aucun mot de passe n'est stocké dans le dépôt.
 
