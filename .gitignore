@@ -2,3 +2,4 @@
 *.log
 *.lst
 .env
+sql/_mots_de_passe.sql
