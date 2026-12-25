@@ -181,26 +181,21 @@ reporting ne voit `CLIENTS` qu'à travers `V_CLIENTS_ANONYMES`, où l'adresse
 
 ## Stockage
 
-Relevé de `10_stockage.sql` après les optimisations, jeu `full`.
+Relevés de `10_stockage.sql`, jeu `full`.
 
-| Segment | Taille |
-|---|---|
-| `LIGNES_COMMANDE` | 15 Mo |
-| `COMMANDES` | 6,56 Mo |
-| `CLIENTS` | 2 Mo |
-| `PRODUITS`, `CATEGORIES` | 0,31 Mo |
-| **Total des tables** | **23,88 Mo** |
-| `PK_LIGNES_COMMANDE` | 17 Mo |
-| `IX_COMMANDES_CLIENT_DATE` | 6,44 Mo |
-| `IX_COMMANDES_CLIENT` | 3,69 Mo |
-| `PK_COMMANDES` | 3,06 Mo |
-| Autres index | 2,69 Mo |
-| **Total des index** | **32,88 Mo** |
+| | Après chargement | Après optimisations |
+|---|---|---|
+| Tables | 24,31 Mo | 23,88 Mo |
+| Index | 28,69 Mo | 32,88 Mo |
+| **Total** | **53 Mo** | **56,75 Mo** |
 
-Les index occupent plus d'espace que les tables, 32,88 Mo contre 23,88 Mo. La
-clé primaire de `LIGNES_COMMANDE`, composée de deux colonnes sur une table de
-607 582 lignes, pèse à elle seule davantage que la table qu'elle indexe. Le
-schéma occupe 56,75 Mo sur les 500 Mo alloués au tablespace.
+Les index occupent plus d'espace que les tables. `PK_LIGNES_COMMANDE`, clé
+composée de deux colonnes sur 607 582 lignes, pèse 17 Mo à elle seule, soit
+davantage que les 15 Mo de la table qu'elle indexe. L'index composite retenu en
+partie 3 coûte 6,44 Mo.
+
+Le schéma occupe 56,75 Mo sur les 500 Mo alloués au tablespace. Détails :
+[synthèse B](resultats/B_synthese.md).
 
 ## Sécurité
 
@@ -211,7 +206,7 @@ connexion ; elles permettent de retrouver l'auteur, l'heure, le poste et la
 requête d'une suppression.
 
 Auditer les écritures d'une table à fort trafic a été mesuré, puis écarté :
-l'insertion de 10 000 lignes passe de 0,42 à 5,50 secondes et produit 10 000
+l'insertion de 10 000 lignes passe de 0,35 à 3,56 secondes et produit 10 000
 traces, soit une par ordre SQL.
 
 Une procédure `RECHERCHER_CLIENTS` existe en deux versions. Celle qui
@@ -227,8 +222,8 @@ plus chargé.
 
 | Mesure | Valeur |
 |---|---|
-| Sauvegarde | 93,15 s |
-| Restauration et vérifications (RTO) | 95,92 s |
+| Sauvegarde | 69,56 s |
+| Restauration et vérifications (RTO) | 68,72 s |
 | Données perdues (RPO) | 5 commandes, écrites entre T0 et T1 |
 | Incident | 15 817 commandes et 48 087 lignes, décembre 2024 |
 
