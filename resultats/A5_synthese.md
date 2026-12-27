@@ -71,4 +71,4 @@ Après le test, la table est compactée (`SHRINK SPACE CASCADE`) et les statisti
 - Données en cache : les temps ne reflètent pas des lectures disque.
 - Le passage isolé relève 18 lectures de plus sur les parcours complets (2 736 et 2 730) : la base n’avait pas été reconstruite depuis les essais.
 - Une seule session, sans concurrence.
-- Une seule machine ; la reproduction sur la machine virtuelle reste à faire.
+- Temps relevés sur une seule machine. Le second poste (Docker également) retrouve les mêmes plans (`B_run_all.txt`), mais ses mesures ont été prises avec les politiques d’audit actives et après une restauration : ses temps ne sont pas comparables à ceux de ce document.

@@ -14,7 +14,7 @@ Projet de fin de module, cycle ingénieur LSI (FST Tanger). Sujet : [`docs/sujet
 | Rôles, vues et comptes de test | En place |
 | Récupération après incident | En place |
 | Comptes, audit, données personnelles, injection SQL | En place |
-| Diagnostic, optimisations et mesures | En place sous Docker ; reproduction sur la machine virtuelle à faire |
+| Diagnostic, optimisations et mesures | En place sous Docker ; `run.sh` (machine virtuelle) non testé |
 | Rapport technique | À faire |
 
 ## Modèle de données
@@ -51,17 +51,12 @@ git clone https://github.com/ouhaddousara/OUHADDOU_KORCHI_projet_oracle.git
 cd OUHADDOU_KORCHI_projet_oracle
 ```
 
-Les scripts `03` à `06` ont besoin des mots de passe des comptes de test, qui
-ne sont jamais versionnés. Copier le modèle et y mettre ses propres valeurs,
-d'au moins huit caractères mêlant lettres et chiffres :
-
-```powershell
-Copy-Item sql\_mots_de_passe.exemple.sql sql\_mots_de_passe.sql
-```
-
-```bash
-cp sql/_mots_de_passe.exemple.sql sql/_mots_de_passe.sql
-```
+Les scripts `03` à `06` lisent les mots de passe des comptes de test dans
+`sql/_mots_de_passe.sql`. S'il n'existe pas, `run.ps1` et `run.sh` le créent à
+partir de `sql/_mots_de_passe.exemple.sql`, avec des mots de passe aléatoires
+conformes à `PROFIL_APPLI`. Ils ne sont jamais affichés et le fichier est exclu
+de Git. Pour choisir ses propres valeurs (au moins huit caractères avec lettres,
+chiffres et un caractère spécial), créer le fichier à la main avant le premier lancement.
 
 **Docker (PowerShell)**
 
@@ -90,15 +85,16 @@ bash run.sh 99_smoke_test.sql
 | `01_schema.sql` | Tables, contraintes et index de référence |
 | `02_chargement.sql` | Génération des données (graine fixe) et contrôle des distributions |
 | `99_smoke_test.sql` | Comptages, état des contraintes, commandes sans ligne |
-| `03_acces.sql` | Rôles, vues de reporting, `PKG_COMMANDE` et comptes de test |
-| `04_tests_acces.sql` | Opérations autorisées et refusées, pour chaque rôle |
-| `05_securite.sql` | Profil, verrouillage, privilèges `PUBLIC`, audit unifié, injection SQL |
-| `06_recuperation.sql` | Sauvegarde à T0, incident à T1, restauration et vérifications |
 | `10_stockage.sql` | Espace occupé par chaque table et chaque index |
+| `_controle_audit.sql` | Arrêt si un audit sur les objets `COMMERCE` fausserait les mesures |
 | `07_requetes_reference.sql` | Plans et mesures de référence des requêtes R1 à R3 |
 | `08_optimisations.sql` | Essais d’optimisation, retenus ou rejetés |
 | `09_mesures.sql` | Mesures avant / après et coût de l’index à l’insertion |
 | `10_stockage.sql` | Second relevé, après les optimisations |
+| `03_acces.sql` | Rôles, vues de reporting, `PKG_COMMANDE` et comptes de test |
+| `04_tests_acces.sql` | Opérations autorisées et refusées, pour chaque rôle |
+| `05_securite.sql` | Profil, verrouillage, privilèges `PUBLIC`, audit unifié, injection SQL |
+| `06_recuperation.sql` | Sauvegarde à T0, incident à T1, restauration et vérifications |
 
 Le relevé de stockage est exécuté deux fois, après le chargement puis après les
 optimisations, afin de mesurer l'espace que coûtent les index ajoutés.
@@ -106,7 +102,7 @@ optimisations, afin de mesurer l'espace que coûtent les index ajoutés.
 `06_recuperation.sql` supprime volontairement un mois de commandes, puis le
 restaure. Ses contrôles sont bloquants : le script maître s'arrête si la
 restauration n'est pas conforme, plutôt que de poursuivre sur des données
-abîmées. La sauvegarde et la restauration ajoutent environ trois minutes à la
+abîmées. La sauvegarde et la restauration ajoutent environ deux minutes à la
 reconstruction complète.
 
 ## Données
@@ -141,7 +137,7 @@ Distributions du jeu `full`, telles que mesurées par les requêtes de contrôle
 | Clients occasionnels | 11 169 clients ont 5 commandes ou moins, dont 5 588 aucune |
 | Statuts | 4,98 % de commandes annulées |
 
-Sur la machine de référence (conteneur Docker), la génération `full` dure environ 22 secondes et la reconstruction complète, mesures comprises, environ 200 secondes. Le jeu `small` se charge en 3 secondes environ.
+Sur la machine de référence (conteneur Docker), la génération `full` dure environ 22 secondes et la reconstruction complète, mesures comprises, environ 5 minutes (310 puis 289 secondes). Le jeu `small` se charge en 3 secondes environ.
 
 Les volumes, les distributions, l'intégrité et les sommes de contrôle se vérifient à tout moment, sans rien modifier :
 
