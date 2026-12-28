@@ -545,7 +545,7 @@ COLUMN dbusername FORMAT A14
 COLUMN action_name FORMAT A10
 COLUMN userhost FORMAT A14
 COLUMN sql_text FORMAT A56 WORD_WRAPPED
-COLUMN unified_audit_policies FORMAT A30
+COLUMN unified_audit_policies FORMAT A40
 COLUMN parameter FORMAT A20
 COLUMN value FORMAT A10
 
@@ -680,11 +680,15 @@ END;
 
 PROMPT === What the trail recorded
 SET FEEDBACK OFF
+-- SQL_TEXT is a CLOB: SQL*Plus cuts it at 80 characters by default.
+SET LONG 4000 LONGCHUNKSIZE 4000
 SELECT TO_CHAR(event_timestamp, 'YYYY-MM-DD HH24:MI:SS') AS event_time,
        dbusername, action_name, object_name, return_code,
        unified_audit_policies
 FROM unified_audit_trail
-WHERE unified_audit_policies LIKE 'POL\_%' ESCAPE '\'
+-- A record lists every policy that matched it, in no guaranteed order: a failed
+-- logon also carries an Oracle policy, so the name is searched anywhere.
+WHERE INSTR(unified_audit_policies, 'POL_') > 0
   AND event_timestamp >= TO_TIMESTAMP(:debut_audit, 'YYYY-MM-DD HH24:MI:SS.FF3')
 ORDER BY event_timestamp;
 
@@ -693,7 +697,7 @@ PROMPT === Who, when, from where, with which statement
 SELECT TO_CHAR(event_timestamp, 'YYYY-MM-DD HH24:MI:SS') AS event_time,
        dbusername, userhost, action_name, sql_text
 FROM unified_audit_trail
-WHERE unified_audit_policies LIKE 'POL\_SUPPRESSION%' ESCAPE '\'
+WHERE INSTR(unified_audit_policies, 'POL_SUPPRESSION_COMMANDES') > 0
   AND event_timestamp >= TO_TIMESTAMP(:debut_audit, 'YYYY-MM-DD HH24:MI:SS.FF3')
 ORDER BY event_timestamp;
 SET FEEDBACK ON

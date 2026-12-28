@@ -314,6 +314,8 @@ PROMPT ###########################################################
 -- POL_SUPPRESSION_COMMANDES was enabled by 05_securite.sql. Without it, this
 -- query returns nothing and the deletion cannot be attributed to anyone.
 SET FEEDBACK OFF
+-- SQL_TEXT is a CLOB: SQL*Plus cuts it at 80 characters by default.
+SET LONG 4000 LONGCHUNKSIZE 4000
 SELECT TO_CHAR(event_timestamp, 'YYYY-MM-DD HH24:MI:SS') AS event_time,
        dbusername, userhost, action_name, sql_text
 FROM unified_audit_trail
