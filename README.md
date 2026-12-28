@@ -137,7 +137,7 @@ Distributions du jeu `full`, telles que mesurées par les requêtes de contrôle
 | Clients occasionnels | 11 169 clients ont 5 commandes ou moins, dont 5 588 aucune |
 | Statuts | 4,98 % de commandes annulées |
 
-Sur la machine de référence (conteneur Docker), la génération `full` dure environ 22 secondes et la reconstruction complète, mesures comprises, environ 5 minutes (310 puis 289 secondes). Le jeu `small` se charge en 3 secondes environ.
+Sur la machine de référence (conteneur Docker), la génération `full` dure environ 22 secondes et la reconstruction complète, mesures comprises, environ 4 à 5 minutes (253 puis 238 secondes). Le jeu `small` se charge en 3 secondes environ.
 
 Les volumes, les distributions, l'intégrité et les sommes de contrôle se vérifient à tout moment, sans rien modifier :
 
@@ -202,7 +202,7 @@ connexion ; elles permettent de retrouver l'auteur, l'heure, le poste et la
 requête d'une suppression.
 
 Auditer les écritures d'une table à fort trafic a été mesuré, puis écarté :
-l'insertion de 10 000 lignes passe de 0,35 à 3,56 secondes et produit 10 000
+l'insertion de 10 000 lignes passe de 0,22 à 2,71 secondes et produit 10 000
 traces, soit une par ordre SQL.
 
 Une procédure `RECHERCHER_CLIENTS` existe en deux versions. Celle qui
@@ -218,16 +218,16 @@ plus chargé.
 
 | Mesure | Valeur |
 |---|---|
-| Sauvegarde | 69,56 s |
-| Restauration et vérifications (RTO) | 68,72 s |
+| Sauvegarde | 53,30 puis 52,93 s |
+| Restauration (RTO) | 54,07 puis 47,10 s |
 | Données perdues (RPO) | 5 commandes, écrites entre T0 et T1 |
 | Incident | 15 817 commandes et 48 087 lignes, décembre 2024 |
 
-Après restauration, les comptages, la somme de contrôle des montants, l'absence
-de lignes orphelines et l'état des contraintes sont identiques à T0. Une
-requête `AS OF TIMESTAMP` montre que les lignes supprimées restaient
-accessibles dans l'undo : un `FLASHBACK TABLE` aurait donné un RPO nul, mais il
-dépend de la rétention de l'undo et ne remplace pas une sauvegarde.
+Après restauration, les comptages de toutes les tables, les totaux par mois,
+l'absence de lignes orphelines et l'état des contraintes sont identiques à T0.
+Une requête `AS OF SCN` montre que les lignes supprimées restaient accessibles
+dans l'undo : un `FLASHBACK TABLE` aurait pu éviter la perte, sans garantie, car
+il dépend de la rétention de l'undo et ne remplace pas une sauvegarde.
 
 ## Comptes
 

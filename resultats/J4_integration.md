@@ -54,4 +54,4 @@ Coût de l'audit sur 10 000 insertions : 0,28 puis 0,26 s sans, 3,70 puis 4,76 s
 
 Aux deux passages : suppression retrouvée dans la trace d'audit, état T0 reproduit (200 000 commandes, 607 582 lignes, total 782 529 519), aucune ligne orpheline, aucune contrainte non validée.
 
-La requête `AS OF TIMESTAMP` à T1 renvoie 200 000 commandes aux deux passages : elle ne voit pas les cinq commandes écrites juste avant T1. Le journal `B_run_all.txt` en montre 200 005. Un retour à T1 par Flashback ne garantit donc pas un RPO nul avec un T1 aussi proche des dernières écritures.
+La requête `AS OF TIMESTAMP` à T1 renvoie 200 000 commandes aux deux passages : elle ne voit pas les cinq commandes écrites juste avant T1. Le journal d’un second poste, conservé dans l’historique Git (`resultats/B_run_all.txt` au commit `cd3d5b5`), en montre 200 005. Un retour à T1 par Flashback ne garantit donc pas un RPO nul avec un T1 aussi proche des dernières écritures.

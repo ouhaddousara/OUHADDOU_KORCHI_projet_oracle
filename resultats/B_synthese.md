@@ -3,9 +3,10 @@
 Scripts : `sql/00_environnement.sql`, `03_acces.sql`, `04_tests_acces.sql`,
 `05_securite.sql`, `06_recuperation.sql`, `10_stockage.sql`.
 
-Tous les relevés ci-dessous proviennent d'une seule exécution complète de
-`sql/run_all.sql` sur une base vide, qui valide le jalon J4. La sortie intégrale
-est conservée dans `B_run_all.txt`.
+Les relevés ci-dessous proviennent de deux reconstructions complètes
+consécutives de `sql/run_all.sql` avec `.\run.ps1`, le 28 décembre 2026, sur le
+poste du rôle A. La sortie intégrale du second passage est conservée dans
+`B_run_all.txt`. Durée des passages : 253,1 puis 238,0 s.
 
 ## Conditions
 
@@ -14,13 +15,9 @@ est conservée dans `B_run_all.txt`.
 | Base | Oracle AI Database 26ai Free 23.26.3.0.0, conteneur Docker |
 | Architecture | CDB avec PDB applicative `FREEPDB1` |
 | Journalisation | ARCHIVELOG |
-| Audit | Unified Auditing en mode pur |
-| Instance | `cpu_count` 2, `db_block_size` 8192, `pga_aggregate_target` 512 Mo, buffer cache 912 Mo |
+| Instance | `cpu_count` 2, `pga_aggregate_target` 512 Mo, buffer cache 672 Mo au début du second passage |
 | Données | jeu `full`, 200 000 commandes et 607 582 lignes |
-| Machine | poste du rôle B, distinct de celui des mesures de performance du rôle A |
-
-Les mesures de temps de cette synthèse ne sont pas comparables à celles des
-sections A, relevées sur une autre machine.
+| Machine | poste du rôle A, Intel Core i5-10310U, 31,8 Go, Windows 11 |
 
 ## B1 : environnement
 
@@ -28,83 +25,103 @@ Le script relève la version, le conteneur courant, la plateforme, le mode de
 journalisation, la mémoire et l'occupation des tablespaces avant de recréer le
 tablespace `TS_COMMERCE` et le propriétaire `COMMERCE`.
 
-Le buffer cache, 912 Mo, dépasse la taille totale des données, 56,75 Mo. Les
+Le buffer cache, 672 Mo, dépasse la taille totale des données, 56,75 Mo. Les
 lectures physiques restent donc invisibles dans les mesures : tout tient en
 mémoire après la première lecture. Ce point limite la portée des temps relevés
 et doit être signalé dans le rapport.
 
 ## B2 : habilitations
 
-`03_acces.sql` crée cinq vues, le package `PKG_COMMANDE`, deux rôles et deux
-comptes de test. `04_tests_acces.sql` rejoue, pour chaque rôle, les opérations
-autorisées et refusées en se connectant réellement avec le compte concerné.
+`03_acces.sql` crée cinq vues, les packages `PKG_COMMANDE` et `PKG_PSEUDONYME`,
+deux rôles et deux comptes de test. `04_tests_acces.sql` rejoue, pour chaque
+rôle, les opérations autorisées et refusées en se connectant avec le compte
+concerné.
 
-| Rôle | Autorisées | Refusées |
-|---|---|---|
-| `ROLE_OPERATEUR` | 5 | 5 |
-| `ROLE_REPORTING` | 3 | 6 |
+| Rôle | Autorisées | Refus de privilège | Refus par les règles de commande |
+|---|---|---|---|
+| `ROLE_OPERATEUR` | 5 | 5 | 3 |
+| `ROLE_REPORTING` | 3 | 7, plus un contrôle de non-visibilité | sans objet |
 
-Les onze refus attendus sont obtenus. Les erreurs relevées sont `ORA-00942`
-pour un objet invisible, `ORA-01031` pour un privilège système manquant et
-`ORA-41900` pour un privilège objet manquant. Cette dernière est propre aux
-versions récentes : là où les versions antérieures renvoyaient `ORA-01031`,
-`ORA-41900` nomme le privilège absent.
+Chaque refus est vérifié : le script n'accepte que le code d'erreur attendu et
+s'arrête si l'opération réussit. Les codes obtenus sont `ORA-00942` (objet
+invisible), `ORA-00904` (colonne absente de la vue), `ORA-01031` (privilège
+système manquant), `ORA-41900` (privilège objet manquant) et `ORA-06550` avec
+`PLS-00201` (programme non accordé).
 
-Le compte de reporting reçoit `ORA-00942` sur `commerce.clients` : il ne peut
-pas contourner `V_CLIENTS_ANONYMES`, qui remplace l'adresse électronique par
-son empreinte SHA-256. C'est la preuve demandée par la partie 4 du sujet.
+`PKG_COMMANDE` impose les transitions `EN_ATTENTE` → `PAYEE` → `EXPEDIEE` →
+`LIVREE`, et `ANNULEE` depuis `EN_ATTENTE` ou `PAYEE`. `LIVREE` et `ANNULEE` sont
+définitifs. Une commande sans ligne ne peut qu'être annulée. Les tests obtiennent
+`ORA-20006` sur les transitions interdites et `ORA-20007` sur le paiement d'une
+commande vide.
 
-Les comptes applicatifs n'ont aucun quota sur `TS_COMMERCE` : même avec le
-privilège `CREATE TABLE`, ils ne pourraient créer aucun segment.
-
-Le nombre de commandes est identique avant et après les tests, 200 000. Les
-écritures de test sont annulées, et un filet de nettoyage supprime toute
-commande postérieure au 31 décembre 2025, date à laquelle le générateur
-s'arrête.
+Les comptes applicatifs n'ont aucun quota : ils ne peuvent créer aucun segment.
+Le nombre de commandes est identique avant et après les tests, 200 000.
 
 ## B3 : profil, verrouillage, privilèges publics
 
-`PROFIL_APPLI` refuse un mot de passe trop simple : `ORA-28003`, précédé de
+`PROFIL_APPLI` refuse un mot de passe trop simple : `ORA-28003`, avec
 `ORA-20000: password must contain 1 or more digits`.
 
-Cinq tentatives de connexion avec un mot de passe erroné renvoient chacune
-`ORA-01017`. La sixième renvoie `ORA-28000` et le compte apparaît
-`LOCKED(TIMED)` dans `DBA_USERS`, avec l'horodatage du verrouillage. Le
-déverrouillage administratif puis une connexion réussie complètent le test.
+Cinq tentatives avec un mot de passe erroné renvoient `ORA-01017`. La sixième,
+avec le bon mot de passe, renvoie `ORA-28000` et le compte apparaît verrouillé
+dans `DBA_USERS`. Le script vérifie cet état, puis déverrouille le compte.
 
 Le propriétaire `COMMERCE` est en `NO AUTHENTICATION` : il détient les objets
 mais aucune session ne peut s'y connecter.
 
-L'inventaire des privilèges accordés à `PUBLIC` ne retourne aucun objet
-applicatif. Il signale huit paquetages Oracle dont les privilèges publics ne
-sont pas révoqués ; les révoquer sort du périmètre du projet et casserait des
-composants internes. Sept comptes livrés ouverts sont également relevés.
+Aucun objet applicatif n'est accordé à `PUBLIC`. Huit paquetages Oracle restent
+exécutables par `PUBLIC` ; leur révocation sort du périmètre du projet. Sept
+comptes sont ouverts dans la PDB : les deux comptes de test, `COMMERCE` (sans
+authentification), `PDBADMIN`, `SYS`, `SYSRAC` et `SYSTEM`.
+
+Aucune erreur sur `CREATE USER` ou `ALTER USER` n'affiche de mot de passe : ces
+ordres passent par des blocs qui ne conservent que le code d'erreur. Le test de
+verrouillage passe toutefois le mot de passe en argument de `sqlplus`, visible
+dans la liste des processus du serveur ; cela reste limité à un compte de test.
+
+## Données personnelles
+
+| Colonne de `CLIENTS` | Classement |
+|---|---|
+| `NOM`, `EMAIL`, `TELEPHONE`, `ADRESSE` | identifiante |
+| `ID_CLIENT` | identifiant technique (pseudonyme) |
+| `REGION`, `DATE_INSCRIPTION` | non sensible |
+
+`REGION` et `DATE_INSCRIPTION` ne sont pas sensibles isolément ; combinées, elles
+restent des quasi-identifiants.
+
+Le rôle reporting ne lit que des vues sans colonne identifiante et reçoit
+`ORA-00942` sur `CLIENTS`. L'adresse électronique est remplacée par une empreinte
+SHA-256 salée : un hachage sans sel se retrouve en hachant des adresses
+candidates. Le sel est aléatoire, écrit dans le corps d'un package que le rôle
+reporting ne peut pas lire. Relevé : 20 000 empreintes distinctes, aucune égale
+au hachage sans sel. Il s'agit d'une pseudonymisation et non d'une
+anonymisation ; les empreintes changent à chaque exécution de `03_acces.sql`.
+
+Transparent Data Encryption et Data Redaction sont permis sur Oracle AI Database
+Free (option Advanced Security sur Enterprise Edition). Ils ne sont pas activés.
+TDE chiffrerait les fichiers de données et les sauvegardes, au prix d'un keystore
+à configurer et à protéger, sans modifier les droits entre comptes. Data
+Redaction masquerait des valeurs à la lecture pour des utilisateurs qui lisent la
+table, ce qu'aucun rôle du projet ne fait. Le fichier d'export de la sauvegarde
+n'est pas chiffré.
 
 ## B4 : injection SQL
 
-Deux procédures de recherche de clients coexistent, l'une concaténant sa
-requête, l'autre employant une variable de liaison.
-
 | Valeur recherchée | Version vulnérable | Version corrigée |
 |---|---|---|
-| `' OR '1'='1` | 20 000 clients | 0 client |
+| `x' OR '1'='1` | 20 000 clients | 0 client |
 | `Amine Alaoui` | 71 clients | 71 clients |
 
-Le second cas montre que la correction ne change pas le résultat légitime. Il
-montre aussi que le nom n'identifie pas un client : soixante et onze personnes
-portent ce nom dans le jeu de données, seule l'adresse électronique est unique.
+Les deux versions affichent le nombre de clients trouvés et les cinq premiers. Le
+second cas montre que la correction ne change pas le résultat légitime.
 
-Seule la version corrigée est accordée à `ROLE_OPERATEUR`. L'opérateur reçoit
-`PLS-00201` sur la version vulnérable, qu'il ne peut donc pas appeler.
-
-Les deux procédures sont en `AUTHID DEFINER`, comme `PKG_COMMANDE` : elles
-s'exécutent avec les droits du propriétaire, ce qui permet d'accorder l'appel
-sans accorder l'accès aux tables. C'est précisément ce qui rend l'injection
-dangereuse ici, et ce qui justifie la variable de liaison.
+Seule la version corrigée est accordée à `ROLE_OPERATEUR`, qui reçoit
+`PLS-00201` sur la version vulnérable. Les deux procédures sont en
+`AUTHID DEFINER` : l'appel s'accorde sans accès aux tables. C'est ce qui rend
+l'injection dangereuse et justifie la variable de liaison.
 
 ## B5 : audit unifié
-
-Trois politiques sont définies et activées :
 
 | Politique | Portée |
 |---|---|
@@ -112,67 +129,70 @@ Trois politiques sont définies et activées :
 | `POL_MODIFICATION_PRIX` | `UPDATE` sur `PRODUITS` |
 | `POL_ECHECS_CONNEXION` | `LOGON`, `WHENEVER NOT SUCCESSFUL` |
 
-La requête d'investigation restitue l'auteur, l'horodatage, le poste et le
-texte SQL. Deux observations méritent d'être retenues : les actions de `SYS`
-sont auditées, et un `UPDATE` annulé par `ROLLBACK` laisse une trace, l'audit
-étant indépendant de la transaction.
+La requête d'investigation donne l'auteur (`SYS`), l'heure, le poste et le texte
+SQL des suppressions. Un `UPDATE` annulé par `ROLLBACK` laisse aussi une trace.
+La liste ne porte que sur les traces de l'exécution en cours.
 
-Coût mesuré sur l'insertion de 10 000 lignes, une par ordre SQL comme le ferait
-une application :
+Coût sur l'insertion de 10 000 lignes, une par ordre SQL :
 
-| Audit | Durée | Traces produites |
-|---|---|---|
-| Sans | 0,35 s | 0 |
-| Avec une politique sur l'insertion | 3,56 s | 10 000 |
+| Audit | Passage 1 | Passage 2 | Traces |
+|---|---|---|---|
+| Sans | 0,22 s | 0,23 s | 0 |
+| Avec une politique sur l'insertion | 2,71 s | 2,56 s | 10 000 |
 
-Le segment d'audit atteint 52 Mo après les deux passages. Auditer les écritures
-d'une table à fort trafic multiplie la durée par dix et produit une trace par
-ordre :
-c'est la raison pour laquelle les trois politiques retenues visent les
-suppressions, les modifications de prix et les échecs de connexion, et non les
-insertions courantes. La politique de mesure est supprimée et les données de
-test retirées à la fin du script.
+La durée est multipliée par plus de dix et chaque ordre produit une trace : les
+insertions courantes ne sont donc pas auditées. Le segment d'audit atteint
+85,88 Mo après le second passage ; il cumule les traces de toutes les exécutions
+précédentes de l'instance.
 
 ## B6 : sauvegarde, incident, restauration
 
-Sauvegarde du schéma par Data Pump à T0, cinq commandes d'activité normale,
-puis suppression validée du mois le plus chargé.
+Sauvegarde du schéma par Data Pump à T0, cinq commandes d'activité normale, puis
+suppression validée du mois le plus chargé.
 
-| Mesure | Valeur |
-|---|---|
-| T0 | 2026-12-25 23:04:01 |
-| T1 | 2026-12-25 23:05:11 |
-| Durée de la sauvegarde | 69,56 s |
-| RTO mesuré | 68,72 s |
-| RPO mesuré | 5 commandes |
-| Incident | 15 817 commandes et 48 087 lignes, décembre 2024 |
+| Mesure | Passage 1 | Passage 2 |
+|---|---|---|
+| T0 | 17:21:13 | 17:25:23 |
+| T1 | 17:22:07 | 17:26:16 |
+| Durée de la sauvegarde | 53,30 s | 52,93 s |
+| RTO | 54,07 s | 47,10 s |
+| RPO | 5 commandes | 5 commandes |
+| Incident (décembre 2024) | 15 817 commandes, 48 087 lignes | 15 817 commandes, 48 087 lignes |
 
-État avant et après restauration :
-
-| Phase | Commandes | Lignes | Total de contrôle |
+| Table | T0 | Après incident | Après restauration |
 |---|---|---|---|
-| T0 | 200 000 | 607 582 | 782 529 519 |
-| Après restauration | 200 000 | 607 582 | 782 529 519 |
+| `CLIENTS` | 20 000 | 20 000 | 20 000 |
+| `CATEGORIES` | 30 | 30 | 30 |
+| `PRODUITS` | 5 000 | 5 000 | 5 000 |
+| `COMMANDES` | 200 000 | 184 188 | 200 000 |
+| `LIGNES_COMMANDE` | 607 582 | 559 500 | 607 582 |
 
-Aucune ligne orpheline, aucune commande sans ligne, aucune contrainte dans un
-autre état que `ENABLED VALIDATED`. Les vérifications sont bloquantes : le
-script maître s'arrête si l'un de ces contrôles échoue.
+Total de contrôle à T0 et après restauration : 782 529 519. Les commandes et
+montants de chaque mois sont comparés à T0, sans écart. Aucune ligne orpheline,
+aucune commande sans ligne, aucune contrainte hors `ENABLED VALIDATED`. Un écart
+arrête le script maître.
 
-Deux points techniques méritent d'être expliqués en soutenance.
+L'import charge `COMMANDES` puis `LIGNES_COMMANDE` par deux travaux distincts :
+limité aux données, un travail unique ne tient pas compte de la dépendance, et
+les lignes chargées avant leur commande sont rejetées par
+`FK_LIGNES_COMMANDE`. Les statistiques sont ensuite recalculées sans histogramme,
+comme pour les mesures de performance.
 
-L'import charge `COMMANDES` puis `LIGNES_COMMANDE` par deux travaux distincts.
-Un travail unique chargeant les deux tables laisse `LIGNES_COMMANDE` vide :
-l'import étant limité aux données, Data Pump ignore que les lignes dépendent
-des commandes, et toute ligne chargée avant sa commande est rejetée par
-`FK_LIGNES_COMMANDE`. Importer la table parente d'abord supprime la question et
-permet de conserver la clé étrangère active pendant toute l'opération.
+### Récupération plus fine
 
-Une requête `SELECT ... AS OF TIMESTAMP` antérieure à T1 renvoie 200 000
-commandes après la suppression : les lignes supprimées restent lisibles dans
-l'undo. Un `FLASHBACK TABLE` aurait donc ramené le mois supprimé tout en
-conservant les cinq commandes postérieures à T0, soit un RPO nul. Cette voie
-dépend de la rétention de l'undo et ne remplace pas une sauvegarde, mais elle
-répond à la question du sujet sur une récupération plus fine.
+| Requête sur `COMMANDES` après la suppression | Passage 1 | Passage 2 |
+|---|---|---|
+| `AS OF SCN`, SCN relevé à T1 | 200 005 | 200 005 |
+| `AS OF TIMESTAMP`, heure T1 | 200 000 | 200 000 |
+
+`AS OF TIMESTAMP` convertit l'heure en SCN avec une précision d'environ trois
+secondes. Les cinq commandes étant validées juste avant T1, le SCN déduit peut
+les précéder : le résultat vaut 200 000 ou 200 005 selon l'instant.
+
+Un `FLASHBACK TABLE ... TO SCN` aurait pu ramener le mois supprimé en conservant
+les cinq commandes. Il n'a pas été exécuté, et ce RPO nul n'est pas garanti :
+`UNDO_RETENTION` vaut 900 s, le tablespace d'undo est `NOGUARANTEE`, et l'undo
+disparaît avec le stockage. Le Flashback ne remplace pas la sauvegarde.
 
 ## B7 : stockage
 
