@@ -1,5 +1,12 @@
 # J4 : intégration des parties A et B
 
+> **Document historique.** Compte rendu de l'intégration du 27 décembre 2026.
+> Ses temps et ses constats décrivent les scripts de cette date et ne sont plus
+> les chiffres du projet : ceux en vigueur sont dans `B_run_all.txt`,
+> `A5_synthese.md` et `B_synthese.md`. Depuis, les scripts `00` et `03` à `06`
+> ont été corrigés et les statistiques sont recalculées sans histogramme après la
+> restauration.
+
 Deux reconstructions complètes consécutives avec `.\run.ps1`, le 27 décembre 2026, sur le poste des mesures de performance (conteneur Docker). Temps non comparables à ceux d'un autre poste.
 
 ## Exécution

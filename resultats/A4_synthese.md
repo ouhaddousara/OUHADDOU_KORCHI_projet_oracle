@@ -1,5 +1,9 @@
 # A4 : optimisations
 
+> **Mesures d'une session antérieure.** Les chiffres en vigueur sont ceux de
+> `A5_synthese.md` et de `B_run_all.txt`. Les débordements de R2 en espace
+> temporaire ne se sont pas reproduits au dernier passage.
+
 Script : `sql/08_optimisations.sql` (mesure commune : `sql/08_mesure_r1.sql`).
 
 ## Essai 1 : index composite pour R1

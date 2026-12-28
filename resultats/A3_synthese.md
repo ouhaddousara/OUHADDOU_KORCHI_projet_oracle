@@ -1,5 +1,9 @@
 # A3 : plans et mesures de référence
 
+> **Mesures d'une session antérieure.** Les chiffres en vigueur sont ceux de
+> `A5_synthese.md` et de `B_run_all.txt`. Les débordements de R2 en espace
+> temporaire ne se sont pas reproduits au dernier passage.
+
 Script : `sql/07_requetes_reference.sql`. Aucun index ajouté ni requête réécrite.
 
 ## Conditions de mesure

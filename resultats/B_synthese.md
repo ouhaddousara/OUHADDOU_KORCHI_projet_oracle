@@ -3,10 +3,10 @@
 Scripts : `sql/00_environnement.sql`, `03_acces.sql`, `04_tests_acces.sql`,
 `05_securite.sql`, `06_recuperation.sql`, `10_stockage.sql`.
 
-Les relevés ci-dessous proviennent de deux reconstructions complètes
-consécutives de `sql/run_all.sql` avec `.\run.ps1`, le 28 décembre 2026, sur le
-poste du rôle A. La sortie intégrale du second passage est conservée dans
-`B_run_all.txt`. Durée des passages : 253,1 puis 238,0 s.
+Les relevés ci-dessous proviennent d'une reconstruction complète de
+`sql/run_all.sql` avec `.\run.ps1`, le 28 décembre 2026 à 17:43, sur le poste du
+rôle A. Sa sortie intégrale est conservée dans `B_run_all.txt`. Durée : 222,5 s.
+Les valeurs de passages antérieurs figurent à la fin, à titre historique.
 
 ## Conditions
 
@@ -15,7 +15,7 @@ poste du rôle A. La sortie intégrale du second passage est conservée dans
 | Base | Oracle AI Database 26ai Free 23.26.3.0.0, conteneur Docker |
 | Architecture | CDB avec PDB applicative `FREEPDB1` |
 | Journalisation | ARCHIVELOG |
-| Instance | `cpu_count` 2, `pga_aggregate_target` 512 Mo, buffer cache 672 Mo au début du second passage |
+| Instance | `cpu_count` 2, `pga_aggregate_target` 512 Mo, cache de blocs par défaut 608 Mo au début du passage |
 | Données | jeu `full`, 200 000 commandes et 607 582 lignes |
 | Machine | poste du rôle A, Intel Core i5-10310U, 31,8 Go, Windows 11 |
 
@@ -25,7 +25,7 @@ Le script relève la version, le conteneur courant, la plateforme, le mode de
 journalisation, la mémoire et l'occupation des tablespaces avant de recréer le
 tablespace `TS_COMMERCE` et le propriétaire `COMMERCE`.
 
-Le buffer cache, 672 Mo, dépasse la taille totale des données, 56,75 Mo. Les
+Le cache de blocs, 608 Mo, dépasse la taille totale des données, 56,81 Mo. Les
 lectures physiques restent donc invisibles dans les mesures : tout tient en
 mémoire après la première lecture. Ce point limite la portée des temps relevés
 et doit être signalé dans le rapport.
@@ -135,14 +135,14 @@ La liste ne porte que sur les traces de l'exécution en cours.
 
 Coût sur l'insertion de 10 000 lignes, une par ordre SQL :
 
-| Audit | Passage 1 | Passage 2 | Traces |
-|---|---|---|---|
-| Sans | 0,22 s | 0,23 s | 0 |
-| Avec une politique sur l'insertion | 2,71 s | 2,56 s | 10 000 |
+| Audit | Durée | Traces |
+|---|---|---|
+| Sans | 0,23 s | 0 |
+| Avec une politique sur l'insertion | 2,82 s | 10 000 |
 
 La durée est multipliée par plus de dix et chaque ordre produit une trace : les
 insertions courantes ne sont donc pas auditées. Le segment d'audit atteint
-85,88 Mo après le second passage ; il cumule les traces de toutes les exécutions
+93,88 Mo après ce passage ; il cumule les traces de toutes les exécutions
 précédentes de l'instance.
 
 ## B6 : sauvegarde, incident, restauration
@@ -150,14 +150,14 @@ précédentes de l'instance.
 Sauvegarde du schéma par Data Pump à T0, cinq commandes d'activité normale, puis
 suppression validée du mois le plus chargé.
 
-| Mesure | Passage 1 | Passage 2 |
-|---|---|---|
-| T0 | 17:21:13 | 17:25:23 |
-| T1 | 17:22:07 | 17:26:16 |
-| Durée de la sauvegarde | 53,30 s | 52,93 s |
-| RTO | 54,07 s | 47,10 s |
-| RPO | 5 commandes | 5 commandes |
-| Incident (décembre 2024) | 15 817 commandes, 48 087 lignes | 15 817 commandes, 48 087 lignes |
+| Mesure | Valeur |
+|---|---|
+| T0 | 17:45:02 |
+| T1 | 17:45:58 |
+| Durée de la sauvegarde | 56,02 s |
+| RTO | 36,64 s |
+| RPO | 5 commandes |
+| Incident (décembre 2024) | 15 817 commandes, 48 087 lignes |
 
 | Table | T0 | Après incident | Après restauration |
 |---|---|---|---|
@@ -180,10 +180,10 @@ comme pour les mesures de performance.
 
 ### Récupération plus fine
 
-| Requête sur `COMMANDES` après la suppression | Passage 1 | Passage 2 |
-|---|---|---|
-| `AS OF SCN`, SCN relevé à T1 | 200 005 | 200 005 |
-| `AS OF TIMESTAMP`, heure T1 | 200 000 | 200 000 |
+| Requête sur `COMMANDES` après la suppression | Résultat |
+|---|---|
+| `AS OF SCN`, SCN relevé à T1 | 200 005 |
+| `AS OF TIMESTAMP`, heure T1 | 200 005 |
 
 `AS OF TIMESTAMP` convertit l'heure en SCN avec une précision d'environ trois
 secondes. Les cinq commandes étant validées juste avant T1, le SCN déduit peut
@@ -209,15 +209,15 @@ optimisations du rôle A.
 | **Tables** | **24,31 Mo** | **23,88 Mo** |
 | `PK_LIGNES_COMMANDE` | 17 Mo | 17 Mo |
 | `IX_COMMANDES_CLIENT_DATE` | absent | 6,44 Mo |
-| `IX_COMMANDES_CLIENT` | 5 Mo | 3,69 Mo |
+| `IX_COMMANDES_CLIENT` | 5 Mo | 3,75 Mo |
 | `PK_COMMANDES` | 4 Mo | 3,06 Mo |
 | `UQ_CLIENTS_EMAIL` | 2 Mo | 2 Mo |
 | `PK_CLIENTS` | 0,44 Mo | 0,44 Mo |
 | `PK_PRODUITS` | 0,13 Mo | 0,13 Mo |
 | `UQ_CATEGORIES_NOM` | 0,06 Mo | 0,06 Mo |
 | `PK_CATEGORIES` | 0,06 Mo | 0,06 Mo |
-| **Index** | **28,69 Mo** | **32,88 Mo** |
-| **Total** | **53 Mo** | **56,75 Mo** |
+| **Index** | **28,69 Mo** | **32,94 Mo** |
+| **Total** | **53 Mo** | **56,81 Mo** |
 
 Trois observations.
 
@@ -233,13 +233,25 @@ en espace du gain de performance mesuré en partie 3, auquel s'ajoute le
 surcoût à l'écriture relevé par `09_mesures.sql`.
 
 `COMMANDES` et ses index sont plus petits au second relevé qu'au premier :
-7 Mo contre 6,56 Mo pour la table, 5 contre 3,69 Mo et 4 contre 3,06 Mo pour
+7 Mo contre 6,56 Mo pour la table, 5 contre 3,75 Mo et 4 contre 3,06 Mo pour
 ses deux index. La cause est explicite dans `09_mesures.sql`, qui exécute
 `ALTER TABLE commandes SHRINK SPACE CASCADE` après son test d'insertion. Cette
 compaction libère l'espace laissé par les 10 000 commandes insérées puis
 supprimées, et `CASCADE` l'étend aux index de la table. L'écart ne traduit donc
 pas une erreur de mesure mais une réorganisation volontaire des segments.
 
-Le schéma occupe 56,75 Mo sur les 500 Mo alloués à `TS_COMMERCE`, dont la
+Le schéma occupe 56,81 Mo sur les 500 Mo alloués à `TS_COMMERCE`, dont la
 limite est fixée à 4096 Mo. Le propriétaire `COMMERCE` dispose du quota
 nécessaire, les comptes applicatifs n'en ont aucun.
+
+## Valeurs historiques
+
+Passages antérieurs, conservés pour mémoire et à ne pas reprendre dans le rapport.
+
+| Mesure | 27 décembre, deux passages | 28 décembre, 17:21 et 17:25 |
+|---|---|---|
+| Sauvegarde (s) | 77,25 et 73,39 | 53,30 et 52,93 |
+| RTO (s) | 66,20 et 48,84 | 54,07 et 47,10 |
+| RPO (commandes) | 5 et 5 | 5 et 5 |
+| Audit sans / avec (s) | 0,28 / 3,70 et 0,26 / 4,76 | 0,22 / 2,71 et 0,23 / 2,56 |
+| `AS OF TIMESTAMP` à T1 | 200 000 | 200 000 |

@@ -137,7 +137,7 @@ Distributions du jeu `full`, telles que mesurées par les requêtes de contrôle
 | Clients occasionnels | 11 169 clients ont 5 commandes ou moins, dont 5 588 aucune |
 | Statuts | 4,98 % de commandes annulées |
 
-Sur la machine de référence (conteneur Docker), la génération `full` dure environ 22 secondes et la reconstruction complète, mesures comprises, environ 4 à 5 minutes (253 puis 238 secondes). Le jeu `small` se charge en 3 secondes environ.
+Sur la machine de référence (conteneur Docker), la génération `full` dure environ 18 secondes et la reconstruction complète, mesures comprises, environ 4 minutes (222,5 secondes au dernier passage). Le jeu `small` se charge en 3 secondes environ.
 
 Les volumes, les distributions, l'intégrité et les sommes de contrôle se vérifient à tout moment, sans rien modifier :
 
@@ -157,11 +157,11 @@ Le test de fumée ne doit signaler aucune contrainte désactivée ou non validé
 
 | Requête | Changement retenu | Effet mesuré |
 |---|---|---|
-| R1, dernières commandes d’un client | Index composite et réécriture | Gros client : 1 035 → 121 lectures logiques, 2,92 → 0,53 ms. Client typique : 29 → 39 lectures |
-| R2, chiffre d’affaires par mois et catégorie | Indicateur sur l’ordre de la jointure | 12 mois : 668,55 → 225,83 ms, plus de débordement en espace temporaire |
+| R1, dernières commandes d’un client | Index composite et réécriture | Gros client : 1 035 → 121 lectures logiques, 1,87 → 0,35 ms. Client typique : 29 → 39 lectures |
+| R2, chiffre d’affaires par mois et catégorie | Indicateur sur l’ordre de la jointure | 12 mois : 251,22 → 144,12 ms ; table de hachage de 6 Mo au lieu de 53 Mo |
 | R3, produits les plus vendus | Aucun : index testé puis supprimé | Inchangé |
 
-Temps médians de `09_mesures.sql`. L’index ajouté occupe 7 Mo et ralentit les insertions. Détails : [essais](resultats/A4_synthese.md), [mesures finales](resultats/A5_synthese.md).
+Temps médians de `09_mesures.sql`. L’index ajouté occupe 7 Mo et ralentit les insertions. Détails : [essais](resultats/A4_synthese.md), [mesures finales](resultats/A5_synthese.md), [journal complet](resultats/B_run_all.txt), source des chiffres de cette page.
 
 ## Habilitations
 
@@ -173,7 +173,10 @@ Temps médians de `09_mesures.sql`. L’index ajouté occupe 7 Mo et ralentit le
 L'opérateur n'écrit jamais directement : `PKG_COMMANDE` lit le prix unitaire
 dans `PRODUITS`, de sorte qu'aucun prix arbitraire ne peut être saisi. Le
 reporting ne voit `CLIENTS` qu'à travers `V_CLIENTS_ANONYMES`, où l'adresse
-électronique est remplacée par son empreinte SHA-256.
+électronique est remplacée par une empreinte SHA-256 salée. Le sel, aléatoire,
+est écrit dans le corps d'un package que le reporting ne peut pas lire : il
+s'agit d'une pseudonymisation, et les empreintes changent à chaque exécution de
+`03_acces.sql`.
 
 ## Stockage
 
@@ -182,15 +185,15 @@ Relevés de `10_stockage.sql`, jeu `full`.
 | | Après chargement | Après optimisations |
 |---|---|---|
 | Tables | 24,31 Mo | 23,88 Mo |
-| Index | 28,69 Mo | 32,88 Mo |
-| **Total** | **53 Mo** | **56,75 Mo** |
+| Index | 28,69 Mo | 32,94 Mo |
+| **Total** | **53 Mo** | **56,81 Mo** |
 
 Les index occupent plus d'espace que les tables. `PK_LIGNES_COMMANDE`, clé
 composée de deux colonnes sur 607 582 lignes, pèse 17 Mo à elle seule, soit
 davantage que les 15 Mo de la table qu'elle indexe. L'index composite retenu en
 partie 3 coûte 6,44 Mo.
 
-Le schéma occupe 56,75 Mo sur les 500 Mo alloués au tablespace. Détails :
+Le schéma occupe 56,81 Mo sur les 500 Mo alloués au tablespace. Détails :
 [synthèse B](resultats/B_synthese.md).
 
 ## Sécurité
@@ -202,7 +205,7 @@ connexion ; elles permettent de retrouver l'auteur, l'heure, le poste et la
 requête d'une suppression.
 
 Auditer les écritures d'une table à fort trafic a été mesuré, puis écarté :
-l'insertion de 10 000 lignes passe de 0,22 à 2,71 secondes et produit 10 000
+l'insertion de 10 000 lignes passe de 0,23 à 2,82 secondes et produit 10 000
 traces, soit une par ordre SQL.
 
 Une procédure `RECHERCHER_CLIENTS` existe en deux versions. Celle qui
@@ -218,8 +221,8 @@ plus chargé.
 
 | Mesure | Valeur |
 |---|---|
-| Sauvegarde | 53,30 puis 52,93 s |
-| Restauration (RTO) | 54,07 puis 47,10 s |
+| Sauvegarde | 56,02 s |
+| Restauration (RTO) | 36,64 s |
 | Données perdues (RPO) | 5 commandes, écrites entre T0 et T1 |
 | Incident | 15 817 commandes et 48 087 lignes, décembre 2024 |
 

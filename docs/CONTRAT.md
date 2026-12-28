@@ -21,12 +21,14 @@ Décisions communes aux deux membres. Tout changement est annoncé à l'autre me
 | Membre | Environnement |
 |---|---|
 | Sara | Conteneur Docker |
-| Alaa | Conteneur Docker |
+| Alaa | Plus d'environnement Oracle |
 
-Les deux membres utilisent la même image Oracle Free en version figée, ce qui
-renforce la reproductibilité exigée par le sujet.
+L'image Oracle Free est utilisée en version figée. Les corrections et les
+exécutions finales, y compris celles de la partie B écrite par Alaa, sont faites
+sur le poste de Sara. La répartition des fichiers ci-dessous reste celle de la
+rédaction.
 
-Aucun chemin de fichier n'est écrit en dur dans les scripts. Les mesures de performance du rapport proviennent d'une seule machine (celle de Sara), précisée dans le rapport.
+Aucun chemin de fichier n'est écrit en dur dans les scripts. Les chiffres du rapport proviennent d'une seule machine (celle de Sara), précisée dans le rapport.
 
 ## Décisions
 
