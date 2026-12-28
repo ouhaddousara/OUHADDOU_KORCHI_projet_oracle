@@ -13,8 +13,8 @@
 --
 -- WARNING: the restore empties COMMANDES and LIGNES_COMMANDE before reloading
 -- them, and that deletion is committed. If the import then fails, the two
--- tables stay empty and the only way back is run_all.sql followed by 03, 05
--- and 06. That window is the outage the RTO measures.
+-- tables stay empty and the way back is a full rebuild with run_all.sql. That
+-- window is the outage the RTO measures.
 @@_session.sql
 @@_mots_de_passe.sql
 SET SERVEROUTPUT ON SIZE UNLIMITED
@@ -54,6 +54,15 @@ VARIABLE nb_lig_sup    NUMBER
 VARIABLE rto_cs        NUMBER
 VARIABLE export_cs     NUMBER
 VARIABLE mois_perdu    VARCHAR2(10)
+VARIABLE scn_t1        NUMBER
+-- Snapshots as JSON: row counts of the five tables and totals per month, at T0,
+-- after the incident and after the restore. No table is added to the schema.
+VARIABLE tab_t0        VARCHAR2(1000)
+VARIABLE tab_inc       VARCHAR2(1000)
+VARIABLE tab_apres     VARCHAR2(1000)
+VARIABLE mois_t0       VARCHAR2(4000)
+VARIABLE mois_inc      VARCHAR2(4000)
+VARIABLE mois_apres    VARCHAR2(4000)
 
 PROMPT
 PROMPT ###########################################################
@@ -78,6 +87,22 @@ BEGIN
     SELECT COUNT(*) INTO :nb_lig_t0 FROM lignes_commande;
     SELECT NVL(ROUND(SUM(quantite * prix_unitaire), 2), 0) INTO :total_t0
     FROM lignes_commande;
+    SELECT JSON_ARRAYAGG(JSON_OBJECT('t' VALUE t, 'n' VALUE n) RETURNING VARCHAR2(1000))
+    INTO :tab_t0
+    FROM (SELECT 'CLIENTS' AS t, COUNT(*) AS n FROM clients
+          UNION ALL SELECT 'CATEGORIES', COUNT(*) FROM categories
+          UNION ALL SELECT 'PRODUITS', COUNT(*) FROM produits
+          UNION ALL SELECT 'COMMANDES', COUNT(*) FROM commandes
+          UNION ALL SELECT 'LIGNES_COMMANDE', COUNT(*) FROM lignes_commande);
+
+    SELECT JSON_ARRAYAGG(JSON_OBJECT('m' VALUE m, 'c' VALUE c, 's' VALUE s)
+                         ORDER BY m RETURNING VARCHAR2(4000))
+    INTO :mois_t0
+    FROM (SELECT TO_CHAR(TRUNC(c.date_commande, 'MM'), 'YYYY-MM') AS m,
+                 COUNT(DISTINCT c.id_commande) AS c,
+                 ROUND(SUM(l.quantite * l.prix_unitaire), 2) AS s
+          FROM commandes c JOIN lignes_commande l ON l.id_commande = c.id_commande
+          GROUP BY TRUNC(c.date_commande, 'MM'));
 
     -- A dump left by an earlier run would make ADD_FILE fail.
     BEGIN
@@ -220,6 +245,8 @@ DECLARE
     v_mois DATE;
 BEGIN
     :t1 := TO_CHAR(SYSTIMESTAMP, 'YYYY-MM-DD HH24:MI:SS.FF3');
+    -- The exact point of the database at T1, for the flashback queries below.
+    :scn_t1 := DBMS_FLASHBACK.GET_SYSTEM_CHANGE_NUMBER;
 
     -- The busiest month of the data set, so the incident is worth restoring.
     SELECT mois INTO v_mois FROM (
@@ -260,6 +287,26 @@ SELECT (SELECT COUNT(*) FROM commandes) AS commandes,
 FROM dual;
 SET FEEDBACK ON
 
+BEGIN
+    SELECT JSON_ARRAYAGG(JSON_OBJECT('t' VALUE t, 'n' VALUE n) RETURNING VARCHAR2(1000))
+    INTO :tab_inc
+    FROM (SELECT 'CLIENTS' AS t, COUNT(*) AS n FROM clients
+          UNION ALL SELECT 'CATEGORIES', COUNT(*) FROM categories
+          UNION ALL SELECT 'PRODUITS', COUNT(*) FROM produits
+          UNION ALL SELECT 'COMMANDES', COUNT(*) FROM commandes
+          UNION ALL SELECT 'LIGNES_COMMANDE', COUNT(*) FROM lignes_commande);
+
+    SELECT JSON_ARRAYAGG(JSON_OBJECT('m' VALUE m, 'c' VALUE c, 's' VALUE s)
+                         ORDER BY m RETURNING VARCHAR2(4000))
+    INTO :mois_inc
+    FROM (SELECT TO_CHAR(TRUNC(c.date_commande, 'MM'), 'YYYY-MM') AS m,
+                 COUNT(DISTINCT c.id_commande) AS c,
+                 ROUND(SUM(l.quantite * l.prix_unitaire), 2) AS s
+          FROM commandes c JOIN lignes_commande l ON l.id_commande = c.id_commande
+          GROUP BY TRUNC(c.date_commande, 'MM'));
+END;
+/
+
 PROMPT
 PROMPT ###########################################################
 PROMPT # 4. The audit trail finds the incident
@@ -279,19 +326,41 @@ PROMPT
 PROMPT ###########################################################
 PROMPT # 5. What a finer recovery would have reached
 PROMPT ###########################################################
--- Read-only: the rows deleted at T1 are still in the undo, so a query AS OF a
--- timestamp just before T1 still sees them. A FLASHBACK TABLE to that instant
--- would have restored the month AND kept the orders written after T0, which is
--- an RPO of zero. It is shown, not used: the scenario imposes the backup, and
--- flashback depends on undo retention, which no backup does.
--- ORA-01555 here would mean the undo no longer reaches T1, which is exactly
--- the limit of flashback and is worth reporting rather than failing on.
-WHENEVER SQLERROR CONTINUE NONE
-SET FEEDBACK OFF
-SELECT COUNT(*) AS commandes_vues_avant_t1
-FROM commandes AS OF TIMESTAMP TO_TIMESTAMP(:t1, 'YYYY-MM-DD HH24:MI:SS.FF3');
-SET FEEDBACK ON
-WHENEVER SQLERROR EXIT FAILURE ROLLBACK
+-- Read-only: the rows deleted at T1 are still in the undo, so a flashback query
+-- can still see them. The same question is asked twice:
+--   AS OF SCN, with the number read at T1, sees every order committed before T1,
+--   the five written after T0 included;
+--   AS OF TIMESTAMP first converts the time into an SCN, and that mapping is
+--   only updated about every three seconds. The five orders are committed just
+--   before T1, so the converted SCN may fall before them: 200 000 or 200 005.
+-- A FLASHBACK TABLE to scn_t1 could therefore have brought the month back while
+-- keeping those five orders. It is not run here, and it is not a guarantee: the
+-- undo is kept for UNDO_RETENTION seconds only as long as space allows (the undo
+-- tablespace is NOGUARANTEE), and it is lost with the storage.
+-- ORA-01555 or ORA-08180 mean the undo or the mapping no longer reaches T1:
+-- reported, not fatal, since the tables still have to be restored.
+DECLARE
+    v_par_scn   NUMBER;
+    v_par_heure NUMBER;
+    v_scn_heure NUMBER;
+BEGIN
+    SELECT COUNT(*) INTO v_par_scn FROM commandes AS OF SCN :scn_t1;
+    SELECT COUNT(*) INTO v_par_heure
+    FROM commandes AS OF TIMESTAMP TO_TIMESTAMP(:t1, 'YYYY-MM-DD HH24:MI:SS.FF3');
+    v_scn_heure := TIMESTAMP_TO_SCN(TO_TIMESTAMP(:t1, 'YYYY-MM-DD HH24:MI:SS.FF3'));
+
+    DBMS_OUTPUT.PUT_LINE('Commandes avant la suppression        : ' ||
+                         (:nb_cmd_t0 + :nb_nouvelles));
+    DBMS_OUTPUT.PUT_LINE('AS OF SCN       (SCN releve a T1)     : ' || v_par_scn ||
+                         '  (SCN ' || :scn_t1 || ')');
+    DBMS_OUTPUT.PUT_LINE('AS OF TIMESTAMP (heure T1)            : ' || v_par_heure ||
+                         '  (SCN deduit ' || v_scn_heure || ')');
+EXCEPTION
+    WHEN OTHERS THEN
+        IF SQLCODE NOT IN (-1555, -8180) THEN RAISE; END IF;
+        DBMS_OUTPUT.PUT_LINE('Flashback hors de portee : ' || SQLERRM);
+END;
+/
 
 PROMPT
 PROMPT ###########################################################
@@ -394,7 +463,7 @@ EXCEPTION
     WHEN OTHERS THEN
         DBMS_OUTPUT.PUT_LINE('*** RESTAURATION INTERROMPUE ***');
         DBMS_OUTPUT.PUT_LINE('Les deux tables ont ete videes avant l''import :');
-        DBMS_OUTPUT.PUT_LINE('relancer run_all.sql, puis 03, 05 et 06.');
+        DBMS_OUTPUT.PUT_LINE('reconstruire la base avec run_all.sql.');
         RAISE;
 END;
 /
@@ -436,21 +505,46 @@ END;
 ALTER TABLE commandes MODIFY
     (id_commande GENERATED BY DEFAULT ON NULL AS IDENTITY (START WITH LIMIT VALUE));
 
-EXEC DBMS_STATS.GATHER_SCHEMA_STATS('COMMERCE')
+-- Same statistics options as the performance measurements: no histogram.
+EXEC DBMS_STATS.GATHER_SCHEMA_STATS('COMMERCE', method_opt => 'FOR ALL COLUMNS SIZE 1')
+
+PROMPT === Histograms left on the schema (expected: 0)
+SET FEEDBACK OFF
+SELECT COUNT(*) AS histogrammes FROM dba_tab_col_statistics
+WHERE owner = 'COMMERCE' AND histogram <> 'NONE';
+SET FEEDBACK ON
 
 PROMPT
 PROMPT ###########################################################
 PROMPT # 7. Checking the restored data
 PROMPT ###########################################################
 DECLARE
-    v_orphelines PLS_INTEGER;
-    v_sans_ligne PLS_INTEGER;
+    v_orphelines  PLS_INTEGER;
+    v_sans_ligne  PLS_INTEGER;
     v_contraintes PLS_INTEGER;
+    v_ecarts_tab  PLS_INTEGER;
+    v_ecarts_mois PLS_INTEGER;
 BEGIN
     SELECT COUNT(*) INTO :nb_cmd_apres FROM commandes;
     SELECT COUNT(*) INTO :nb_lig_apres FROM lignes_commande;
     SELECT NVL(ROUND(SUM(quantite * prix_unitaire), 2), 0) INTO :total_apres
     FROM lignes_commande;
+    SELECT JSON_ARRAYAGG(JSON_OBJECT('t' VALUE t, 'n' VALUE n) RETURNING VARCHAR2(1000))
+    INTO :tab_apres
+    FROM (SELECT 'CLIENTS' AS t, COUNT(*) AS n FROM clients
+          UNION ALL SELECT 'CATEGORIES', COUNT(*) FROM categories
+          UNION ALL SELECT 'PRODUITS', COUNT(*) FROM produits
+          UNION ALL SELECT 'COMMANDES', COUNT(*) FROM commandes
+          UNION ALL SELECT 'LIGNES_COMMANDE', COUNT(*) FROM lignes_commande);
+
+    SELECT JSON_ARRAYAGG(JSON_OBJECT('m' VALUE m, 'c' VALUE c, 's' VALUE s)
+                         ORDER BY m RETURNING VARCHAR2(4000))
+    INTO :mois_apres
+    FROM (SELECT TO_CHAR(TRUNC(c.date_commande, 'MM'), 'YYYY-MM') AS m,
+                 COUNT(DISTINCT c.id_commande) AS c,
+                 ROUND(SUM(l.quantite * l.prix_unitaire), 2) AS s
+          FROM commandes c JOIN lignes_commande l ON l.id_commande = c.id_commande
+          GROUP BY TRUNC(c.date_commande, 'MM'));
 
     SELECT COUNT(*) INTO v_orphelines
     FROM lignes_commande l
@@ -464,27 +558,53 @@ BEGIN
     FROM dba_constraints
     WHERE owner = 'COMMERCE' AND (status <> 'ENABLED' OR validated <> 'VALIDATED');
 
+    SELECT COUNT(*) INTO v_ecarts_tab
+    FROM JSON_TABLE(:tab_t0, '$[*]' COLUMNS (t VARCHAR2(20), n NUMBER)) a
+         FULL OUTER JOIN
+         JSON_TABLE(:tab_apres, '$[*]' COLUMNS (t VARCHAR2(20), n NUMBER)) b ON a.t = b.t
+    WHERE a.n IS NULL OR b.n IS NULL OR a.n <> b.n;
+
+    SELECT COUNT(*) INTO v_ecarts_mois
+    FROM JSON_TABLE(:mois_t0, '$[*]' COLUMNS (m VARCHAR2(7), c NUMBER, s NUMBER)) a
+         FULL OUTER JOIN
+         JSON_TABLE(:mois_apres, '$[*]' COLUMNS (m VARCHAR2(7), c NUMBER, s NUMBER)) b
+         ON a.m = b.m
+    WHERE a.c IS NULL OR b.c IS NULL OR a.c <> b.c OR a.s <> b.s;
+
     DBMS_OUTPUT.PUT_LINE('Lignes orphelines         : ' || v_orphelines || ' (attendu 0)');
     DBMS_OUTPUT.PUT_LINE('Commandes sans ligne      : ' || v_sans_ligne || ' (attendu 0)');
     DBMS_OUTPUT.PUT_LINE('Contraintes non validees  : ' || v_contraintes || ' (attendu 0)');
-
-    IF v_orphelines > 0 OR v_contraintes > 0 THEN
-        RAISE_APPLICATION_ERROR(-20200,
-            'Restauration incorrecte : integrite non verifiee.');
-    END IF;
-
-    IF :nb_cmd_apres <> :nb_cmd_t0 OR :nb_lig_apres <> :nb_lig_t0
-       OR :total_apres <> :total_t0 THEN
-        RAISE_APPLICATION_ERROR(-20201,
-            'Restauration incorrecte : l''etat T0 n''est pas reproduit.');
-    END IF;
-
-    DBMS_OUTPUT.PUT_LINE('Etat T0 reproduit a l''identique.');
+    DBMS_OUTPUT.PUT_LINE('Tables differentes de T0  : ' || v_ecarts_tab || ' (attendu 0)');
+    DBMS_OUTPUT.PUT_LINE('Mois differents de T0     : ' || v_ecarts_mois || ' (attendu 0)');
 END;
 /
 
-PROMPT === Counts and control total, T0 against restored
+-- The three states are printed before the verdict, so that a failure shows
+-- where the difference is.
+PROMPT === Row counts of every table
 SET FEEDBACK OFF
+COLUMN nom_table FORMAT A18
+SELECT a.t AS nom_table, a.n AS a_t0, i.n AS apres_incident, b.n AS apres_restauration
+FROM JSON_TABLE(:tab_t0, '$[*]' COLUMNS (t VARCHAR2(20), n NUMBER)) a
+     JOIN JSON_TABLE(:tab_inc, '$[*]' COLUMNS (t VARCHAR2(20), n NUMBER)) i ON i.t = a.t
+     JOIN JSON_TABLE(:tab_apres, '$[*]' COLUMNS (t VARCHAR2(20), n NUMBER)) b ON b.t = a.t;
+
+PROMPT === Orders and amount per month: T0, after the incident, after the restore
+COLUMN montant_t0 FORMAT 999999999990.99
+COLUMN montant_incident FORMAT 999999999990.99
+COLUMN montant_restaure FORMAT 999999999990.99
+SELECT a.m AS mois,
+       a.c AS cmd_t0, a.s AS montant_t0,
+       NVL(i.c, 0) AS cmd_incident, NVL(i.s, 0) AS montant_incident,
+       NVL(b.c, 0) AS cmd_restaure, NVL(b.s, 0) AS montant_restaure
+FROM JSON_TABLE(:mois_t0, '$[*]' COLUMNS (m VARCHAR2(7), c NUMBER, s NUMBER)) a
+     LEFT JOIN JSON_TABLE(:mois_inc, '$[*]' COLUMNS (m VARCHAR2(7), c NUMBER, s NUMBER)) i
+               ON i.m = a.m
+     LEFT JOIN JSON_TABLE(:mois_apres, '$[*]' COLUMNS (m VARCHAR2(7), c NUMBER, s NUMBER)) b
+               ON b.m = a.m
+ORDER BY a.m;
+
+PROMPT === Control total, T0 against restored
 SELECT 'T0 (sauvegarde)' AS phase, :nb_cmd_t0 AS commandes,
        :nb_lig_t0 AS lignes, :total_t0 AS montant_total FROM dual
 UNION ALL
@@ -494,15 +614,50 @@ PROMPT === Constraints not ENABLED VALIDATED (expected: no rows)
 SELECT constraint_name, status, validated
 FROM dba_constraints
 WHERE owner = 'COMMERCE' AND (status <> 'ENABLED' OR validated <> 'VALIDATED');
-
-PROMPT === Control total per month, restored data
-SELECT TO_CHAR(TRUNC(c.date_commande, 'MM'), 'YYYY-MM') AS mois,
-       COUNT(DISTINCT c.id_commande) AS commandes,
-       ROUND(SUM(l.quantite * l.prix_unitaire), 2) AS montant
-FROM commandes c JOIN lignes_commande l ON l.id_commande = c.id_commande
-GROUP BY TRUNC(c.date_commande, 'MM')
-ORDER BY 1;
 SET FEEDBACK ON
+
+DECLARE
+    v_problemes PLS_INTEGER;
+BEGIN
+    SELECT (SELECT COUNT(*) FROM lignes_commande l
+            WHERE NOT EXISTS (SELECT 1 FROM commandes c WHERE c.id_commande = l.id_commande))
+         + (SELECT COUNT(*) FROM commandes c
+            WHERE NOT EXISTS (SELECT 1 FROM lignes_commande l WHERE l.id_commande = c.id_commande))
+         + (SELECT COUNT(*) FROM dba_constraints
+            WHERE owner = 'COMMERCE' AND (status <> 'ENABLED' OR validated <> 'VALIDATED'))
+    INTO v_problemes FROM dual;
+
+    IF v_problemes > 0 THEN
+        RAISE_APPLICATION_ERROR(-20200,
+            'Restauration incorrecte : integrite non verifiee.');
+    END IF;
+
+    SELECT COUNT(*) INTO v_problemes
+    FROM JSON_TABLE(:tab_t0, '$[*]' COLUMNS (t VARCHAR2(20), n NUMBER)) a
+         FULL OUTER JOIN
+         JSON_TABLE(:tab_apres, '$[*]' COLUMNS (t VARCHAR2(20), n NUMBER)) b ON a.t = b.t
+    WHERE a.n IS NULL OR b.n IS NULL OR a.n <> b.n;
+
+    IF v_problemes > 0 OR :total_apres <> :total_t0 THEN
+        RAISE_APPLICATION_ERROR(-20201,
+            'Restauration incorrecte : l''etat T0 n''est pas reproduit.');
+    END IF;
+
+    SELECT COUNT(*) INTO v_problemes
+    FROM JSON_TABLE(:mois_t0, '$[*]' COLUMNS (m VARCHAR2(7), c NUMBER, s NUMBER)) a
+         FULL OUTER JOIN
+         JSON_TABLE(:mois_apres, '$[*]' COLUMNS (m VARCHAR2(7), c NUMBER, s NUMBER)) b
+         ON a.m = b.m
+    WHERE a.c IS NULL OR b.c IS NULL OR a.c <> b.c OR a.s <> b.s;
+
+    IF v_problemes > 0 THEN
+        RAISE_APPLICATION_ERROR(-20202,
+            'Restauration incorrecte : totaux par mois differents de T0.');
+    END IF;
+
+    DBMS_OUTPUT.PUT_LINE('Etat T0 reproduit a l''identique.');
+END;
+/
 
 PROMPT
 PROMPT ###########################################################

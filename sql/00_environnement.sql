@@ -79,8 +79,9 @@ END;
 /
 
 -- The owner cannot log in: scripts run as an administrator with CURRENT_SCHEMA.
--- The quota is bounded on purpose: a runaway load fails instead of filling the
--- datafile up to its 4G maximum.
+-- The quota is explicit rather than UNLIMITED. It equals the 4G maximum of the
+-- datafile, so it does not stop a runaway load any earlier: it only keeps the
+-- owner from growing further if the datafile limit is raised or a file added.
 CREATE USER commerce NO AUTHENTICATION
     DEFAULT TABLESPACE ts_commerce
     QUOTA 4G ON ts_commerce;

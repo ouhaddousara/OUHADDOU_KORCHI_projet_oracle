@@ -1,8 +1,9 @@
 -- Account policy, password complexity, PUBLIC privileges and SQL injection.
 -- Each measure is followed by the test that demonstrates it.
 --
--- Several statements below are expected to fail, so SQLERROR does not stop the
--- script; it is restored at the end, before the master script goes on.
+-- Every measure is asserted: a forbidden operation that succeeds, or fails with
+-- another error, stops the script and the master script. Statements that carry a
+-- password run inside blocks, so that an error never echoes them.
 @@_session.sql
 @@_mots_de_passe.sql
 -- ALTER SESSION SET CONTAINER, in _session.sql, resets the DBMS_OUTPUT buffer:
@@ -103,12 +104,35 @@ SET FEEDBACK ON
 
 PROMPT
 PROMPT --- TEST 1 : a weak password is refused (expected ORA-28003)
-WHENEVER SQLERROR CONTINUE NONE
-ALTER USER app_operateur IDENTIFIED BY "motdepasse";
+BEGIN
+    BEGIN
+        EXECUTE IMMEDIATE 'ALTER USER app_operateur IDENTIFIED BY "motdepasse"';
+    EXCEPTION
+        WHEN OTHERS THEN
+            IF SQLCODE <> -28003 THEN
+                RAISE_APPLICATION_ERROR(-20111,
+                    'Test du mot de passe faible : erreur inattendue ' || SQLCODE);
+            END IF;
+            DBMS_OUTPUT.PUT_LINE('Refuse comme attendu :');
+            DBMS_OUTPUT.PUT_LINE(DBMS_UTILITY.FORMAT_ERROR_STACK);
+            RETURN;
+    END;
+    RAISE_APPLICATION_ERROR(-20102,
+        'Operation interdite reussie : mot de passe faible accepte');
+END;
+/
 
-PROMPT
-PROMPT --- The declared password is set back, whatever the test did
-ALTER USER app_operateur IDENTIFIED BY "&mdp_operateur";
+PROMPT --- The declared password is set again
+BEGIN
+    EXECUTE IMMEDIATE
+        'ALTER USER app_operateur IDENTIFIED BY "' || '&mdp_operateur' || '"';
+    DBMS_OUTPUT.PUT_LINE('Mot de passe declare en place.');
+EXCEPTION
+    WHEN OTHERS THEN
+        RAISE_APPLICATION_ERROR(-20110,
+            'Mot de passe de app_operateur refuse (erreur ' || SQLCODE || ')');
+END;
+/
 
 PROMPT
 PROMPT --- TEST 2 : five failed logins lock the account, the sixth is refused
@@ -145,6 +169,17 @@ SELECT username, account_status,
 FROM dba_users WHERE username = 'APP_OPERATEUR';
 SET FEEDBACK ON
 
+DECLARE
+    v_statut dba_users.account_status%TYPE;
+BEGIN
+    SELECT account_status INTO v_statut FROM dba_users WHERE username = 'APP_OPERATEUR';
+    IF v_statut NOT LIKE 'LOCKED%' THEN
+        RAISE_APPLICATION_ERROR(-20102,
+            'Operation interdite reussie : compte non verrouille apres cinq echecs');
+    END IF;
+END;
+/
+
 PROMPT --- Unlocking, so the account tests can run again
 ALTER USER app_operateur ACCOUNT UNLOCK;
 
@@ -165,6 +200,23 @@ PROMPT === The owner cannot be used to log in
 -- runs with its privileges, which does not require it to log in.
 SELECT username, account_status, authentication_type
 FROM dba_users WHERE username = 'COMMERCE';
+
+DECLARE
+    v_count PLS_INTEGER;
+BEGIN
+    SELECT COUNT(*) INTO v_count FROM dba_users
+    WHERE username = 'COMMERCE' AND authentication_type = 'NONE';
+    IF v_count <> 1 THEN
+        RAISE_APPLICATION_ERROR(-20112, 'COMMERCE peut s''authentifier.');
+    END IF;
+
+    SELECT COUNT(*) INTO v_count FROM dba_tab_privs
+    WHERE grantee = 'PUBLIC' AND owner = 'COMMERCE';
+    IF v_count > 0 THEN
+        RAISE_APPLICATION_ERROR(-20113, 'Des objets COMMERCE sont accordes a PUBLIC.');
+    END IF;
+END;
+/
 
 PROMPT === Privileges granted to PUBLIC on the application objects
 -- Expected: no rows. Nothing in 01_schema.sql or 03_acces.sql grants to PUBLIC.
@@ -196,9 +248,91 @@ SET FEEDBACK ON
 
 PROMPT
 PROMPT ###########################################################
-PROMPT # 3. SQL injection
+PROMPT # 3. Personal data
 PROMPT ###########################################################
+-- Identifying columns name or reach a person directly. ID_CLIENT is a technical
+-- key: it identifies nobody by itself but links every order of one customer.
+-- REGION and DATE_INSCRIPTION are not sensitive on their own.
+--
+-- Transparent Data Encryption and Data Redaction are permitted on Oracle AI
+-- Database Free (they are part of the Advanced Security option on Enterprise
+-- Edition). Neither is enabled here: TDE needs a keystore to be configured and
+-- protected, and would add no access control between database accounts, since it
+-- protects the files and backups. Redaction masks values at query time for
+-- users who do read the table, which no role of this project does.
 ALTER SESSION SET CURRENT_SCHEMA = commerce;
+COLUMN column_name FORMAT A20
+COLUMN classement FORMAT A36
+
+PROMPT === Classification of the columns of CLIENTS
+SET FEEDBACK OFF
+SELECT column_name,
+       CASE
+           WHEN column_name IN ('NOM', 'EMAIL', 'TELEPHONE', 'ADRESSE') THEN 'identifiante'
+           WHEN column_name = 'ID_CLIENT' THEN 'identifiant technique (pseudonyme)'
+           WHEN column_name IN ('REGION', 'DATE_INSCRIPTION') THEN 'non sensible'
+           ELSE 'A CLASSER'
+       END AS classement
+FROM dba_tab_columns
+WHERE owner = 'COMMERCE' AND table_name = 'CLIENTS'
+ORDER BY column_id;
+SET FEEDBACK ON
+
+DECLARE
+    v_count  PLS_INTEGER;
+    v_total  PLS_INTEGER;
+    v_uniques PLS_INTEGER;
+BEGIN
+    SELECT COUNT(*) INTO v_count FROM dba_tab_columns
+    WHERE owner = 'COMMERCE' AND table_name = 'CLIENTS'
+      AND column_name NOT IN ('ID_CLIENT', 'NOM', 'EMAIL', 'TELEPHONE', 'ADRESSE',
+                              'REGION', 'DATE_INSCRIPTION');
+    IF v_count > 0 THEN
+        RAISE_APPLICATION_ERROR(-20114, 'Une colonne de CLIENTS n''est pas classee.');
+    END IF;
+
+    SELECT COUNT(*) INTO v_count FROM dba_tab_privs
+    WHERE grantee = 'ROLE_REPORTING' AND owner = 'COMMERCE' AND table_name = 'CLIENTS';
+    IF v_count > 0 THEN
+        RAISE_APPLICATION_ERROR(-20102, 'Operation interdite : CLIENTS lisible par le reporting');
+    END IF;
+
+    -- Views built on CLIENTS and granted to reporting must not carry an
+    -- identifying column name.
+    SELECT COUNT(*) INTO v_count
+    FROM dba_dependencies d
+             JOIN dba_tab_privs p
+                  ON p.owner = d.owner AND p.table_name = d.name
+             JOIN dba_tab_columns c
+                  ON c.owner = d.owner AND c.table_name = d.name
+    WHERE d.owner = 'COMMERCE' AND d.type = 'VIEW'
+      AND d.referenced_name = 'CLIENTS'
+      AND p.grantee = 'ROLE_REPORTING'
+      AND c.column_name IN ('NOM', 'EMAIL', 'TELEPHONE', 'ADRESSE');
+    IF v_count > 0 THEN
+        RAISE_APPLICATION_ERROR(-20102, 'Operation interdite : colonne identifiante exposee');
+    END IF;
+    DBMS_OUTPUT.PUT_LINE('Aucune colonne identifiante dans les vues de reporting.');
+
+    -- The pseudonyms must be unique, and differ from an unsalted hash that
+    -- anyone knowing an address could compute.
+    SELECT COUNT(*), COUNT(DISTINCT v.email_hash),
+           COUNT(CASE WHEN v.email_hash = RAWTOHEX(STANDARD_HASH(c.email, 'SHA256'))
+                      THEN 1 END)
+    INTO v_total, v_uniques, v_count
+    FROM v_clients_anonymes v JOIN clients c ON c.id_client = v.id_client;
+    DBMS_OUTPUT.PUT_LINE('Empreintes : ' || v_total || ', distinctes : ' || v_uniques ||
+                         ', identiques a un hachage sans sel : ' || v_count);
+    IF v_uniques <> v_total OR v_count > 0 THEN
+        RAISE_APPLICATION_ERROR(-20115, 'Pseudonymisation incorrecte.');
+    END IF;
+END;
+/
+
+PROMPT
+PROMPT ###########################################################
+PROMPT # 4. SQL injection
+PROMPT ###########################################################
 
 -- Two procedures with the same job and the same signature. The only difference
 -- is how the search value reaches the query.
@@ -211,32 +345,66 @@ ALTER SESSION SET CURRENT_SCHEMA = commerce;
 -- remove the flaw, not to lower the privileges around it: the corrected
 -- version keeps DEFINER, and the operator reads nothing directly.
 
+-- Both print the number of customers found and the first five of them: the
+-- injected case finds the whole table, far too long to print.
 CREATE OR REPLACE PROCEDURE rechercher_clients_vulnerable(p_nom IN VARCHAR2)
     AUTHID DEFINER
 AS
-    v_sql   VARCHAR2(4000);
-    v_count PLS_INTEGER;
+    v_sql    VARCHAR2(4000);
+    v_cur    SYS_REFCURSOR;
+    v_id     clients.id_client%TYPE;
+    v_nom    clients.nom%TYPE;
+    v_email  clients.email%TYPE;
+    v_region clients.region%TYPE;
+    v_count  PLS_INTEGER := 0;
 BEGIN
     -- The value is concatenated into the statement: it is read as SQL.
-    v_sql := 'SELECT COUNT(*) FROM clients WHERE nom = ''' || p_nom || '''';
+    v_sql := 'SELECT id_client, nom, email, region FROM clients WHERE nom = ''' ||
+             p_nom || ''' ORDER BY id_client';
     DBMS_OUTPUT.PUT_LINE('SQL execute : ' || v_sql);
-    EXECUTE IMMEDIATE v_sql INTO v_count;
-    DBMS_OUTPUT.PUT_LINE('Lignes renvoyees : ' || v_count);
+    OPEN v_cur FOR v_sql;
+    LOOP
+        FETCH v_cur INTO v_id, v_nom, v_email, v_region;
+        EXIT WHEN v_cur%NOTFOUND;
+        v_count := v_count + 1;
+        IF v_count <= 5 THEN
+            DBMS_OUTPUT.PUT_LINE('  ' || v_id || ' | ' || v_nom || ' | ' ||
+                                 v_email || ' | ' || v_region);
+        END IF;
+    END LOOP;
+    CLOSE v_cur;
+    DBMS_OUTPUT.PUT_LINE('Clients renvoyes : ' || v_count);
 END rechercher_clients_vulnerable;
 /
 
 CREATE OR REPLACE PROCEDURE rechercher_clients(p_nom IN VARCHAR2)
     AUTHID DEFINER
 AS
-    v_sql   VARCHAR2(4000);
-    v_count PLS_INTEGER;
+    v_sql    VARCHAR2(4000);
+    v_cur    SYS_REFCURSOR;
+    v_id     clients.id_client%TYPE;
+    v_nom    clients.nom%TYPE;
+    v_email  clients.email%TYPE;
+    v_region clients.region%TYPE;
+    v_count  PLS_INTEGER := 0;
 BEGIN
     -- The statement is fixed; the value travels beside it as a bind variable
     -- and is only ever compared, never parsed.
-    v_sql := 'SELECT COUNT(*) FROM clients WHERE nom = :nom';
+    v_sql := 'SELECT id_client, nom, email, region FROM clients WHERE nom = :nom' ||
+             ' ORDER BY id_client';
     DBMS_OUTPUT.PUT_LINE('SQL execute : ' || v_sql);
-    EXECUTE IMMEDIATE v_sql INTO v_count USING p_nom;
-    DBMS_OUTPUT.PUT_LINE('Lignes renvoyees : ' || v_count);
+    OPEN v_cur FOR v_sql USING p_nom;
+    LOOP
+        FETCH v_cur INTO v_id, v_nom, v_email, v_region;
+        EXIT WHEN v_cur%NOTFOUND;
+        v_count := v_count + 1;
+        IF v_count <= 5 THEN
+            DBMS_OUTPUT.PUT_LINE('  ' || v_id || ' | ' || v_nom || ' | ' ||
+                                 v_email || ' | ' || v_region);
+        END IF;
+    END LOOP;
+    CLOSE v_cur;
+    DBMS_OUTPUT.PUT_LINE('Clients renvoyes : ' || v_count);
 END rechercher_clients;
 /
 
@@ -265,18 +433,50 @@ SET FEEDBACK ON
 
 PROMPT
 PROMPT --- CASE 1 : an ordinary name, both versions agree
-BEGIN rechercher_clients_vulnerable('&nom_reel'); END;
-/
-BEGIN rechercher_clients('&nom_reel'); END;
-/
+PROMPT --- CASE 2 : the injected value. The vulnerable version returns everyone,
+PROMPT ---          the corrected one reads it as a name and finds nobody
+-- The output of each call is read back to check the number it reports.
+DECLARE
+    c_injection CONSTANT VARCHAR2(20) := 'x'' OR ''1''=''1';
+    v_total PLS_INTEGER;
+    v_vuln  PLS_INTEGER;
+    v_sain  PLS_INTEGER;
 
-PROMPT
-PROMPT --- CASE 2 : the injected value. The vulnerable version returns everyone
-BEGIN rechercher_clients_vulnerable('x'' OR ''1''=''1'); END;
-/
+    FUNCTION appeler(p_procedure IN VARCHAR2, p_nom IN VARCHAR2) RETURN PLS_INTEGER IS
+        v_lignes DBMS_OUTPUT.CHARARR;
+        v_nb     INTEGER := 100;
+        v_res    PLS_INTEGER;
+    BEGIN
+        EXECUTE IMMEDIATE 'BEGIN ' || p_procedure || '(:1); END;' USING p_nom;
+        DBMS_OUTPUT.GET_LINES(v_lignes, v_nb);
+        DBMS_OUTPUT.PUT_LINE('--- ' || p_procedure);
+        FOR i IN 1 .. v_nb LOOP
+            DBMS_OUTPUT.PUT_LINE(v_lignes(i));
+            IF v_lignes(i) LIKE 'Clients renvoyes : %' THEN
+                v_res := TO_NUMBER(SUBSTR(v_lignes(i), INSTR(v_lignes(i), ':') + 2));
+            END IF;
+        END LOOP;
+        RETURN v_res;
+    END appeler;
+BEGIN
+    SELECT COUNT(*) INTO v_total FROM clients;
 
-PROMPT --- The corrected version reads it as a name, and finds nobody
-BEGIN rechercher_clients('x'' OR ''1''=''1'); END;
+    v_vuln := appeler('rechercher_clients_vulnerable', '&nom_reel');
+    v_sain := appeler('rechercher_clients', '&nom_reel');
+    IF v_vuln IS NULL OR v_vuln = 0 OR v_sain <> v_vuln THEN
+        RAISE_APPLICATION_ERROR(-20116, 'Les deux versions divergent sur un nom ordinaire.');
+    END IF;
+
+    v_vuln := appeler('rechercher_clients_vulnerable', c_injection);
+    v_sain := appeler('rechercher_clients', c_injection);
+    IF v_vuln <> v_total THEN
+        RAISE_APPLICATION_ERROR(-20117, 'L''injection n''est pas demontree.');
+    END IF;
+    IF v_sain <> 0 THEN
+        RAISE_APPLICATION_ERROR(-20102,
+            'Operation interdite reussie : injection dans la version corrigee');
+    END IF;
+END;
 /
 
 PROMPT
@@ -292,14 +492,29 @@ BEGIN
     END IF;
 END;
 /
-WHENEVER SQLERROR CONTINUE NONE
+WHENEVER SQLERROR EXIT FAILURE ROLLBACK
 
 PROMPT --- Allowed: the corrected version
 BEGIN commerce.rechercher_clients('x'' OR ''1''=''1'); END;
 /
 
 PROMPT --- Denied: the vulnerable version (expected PLS-00201 / ORA-06550)
-BEGIN commerce.rechercher_clients_vulnerable('x'' OR ''1''=''1'); END;
+BEGIN
+    BEGIN
+        EXECUTE IMMEDIATE
+            'BEGIN commerce.rechercher_clients_vulnerable(:1); END;'
+            USING 'x'' OR ''1''=''1';
+    EXCEPTION
+        WHEN OTHERS THEN
+            IF SQLCODE <> -6550 THEN
+                RAISE_APPLICATION_ERROR(-20101, 'Erreur inattendue ' || SQLERRM);
+            END IF;
+            DBMS_OUTPUT.PUT_LINE('Refuse comme attendu : ' || SQLERRM);
+            RETURN;
+    END;
+    RAISE_APPLICATION_ERROR(-20102,
+        'Operation interdite reussie : version vulnerable executable par l''operateur');
+END;
 /
 
 PROMPT
@@ -311,14 +526,13 @@ CONNECT / AS SYSDBA
 SET SERVEROUTPUT ON SIZE UNLIMITED
 SET DEFINE ON
 SET VERIFY OFF
-WHENEVER SQLERROR CONTINUE NONE
 
 PROMPT === Nothing was written: customers unchanged
 SELECT COUNT(*) AS clients FROM commerce.clients;
 
 PROMPT
 PROMPT ###########################################################
-PROMPT # 4. Unified audit
+PROMPT # 5. Unified audit
 PROMPT ###########################################################
 COLUMN policy_name FORMAT A30
 COLUMN audit_option FORMAT A14
@@ -341,6 +555,14 @@ PROMPT === Is unified auditing in pure mode?
 SET FEEDBACK OFF
 SELECT parameter, value FROM v$option WHERE parameter = 'Unified Auditing';
 SET FEEDBACK ON
+
+-- Start of this run: the trail keeps the records of earlier runs, among them the
+-- 10 000 inserts of the cost measurement, which must not be listed again.
+VARIABLE debut_audit VARCHAR2(30)
+BEGIN
+    :debut_audit := TO_CHAR(SYSTIMESTAMP, 'YYYY-MM-DD HH24:MI:SS.FF3');
+END;
+/
 
 -- Re-runnable: a policy must be disabled before it can be dropped.
 DECLARE
@@ -463,7 +685,7 @@ SELECT TO_CHAR(event_timestamp, 'YYYY-MM-DD HH24:MI:SS') AS event_time,
        unified_audit_policies
 FROM unified_audit_trail
 WHERE unified_audit_policies LIKE 'POL\_%' ESCAPE '\'
-  AND event_timestamp > SYSTIMESTAMP - INTERVAL '10' MINUTE
+  AND event_timestamp >= TO_TIMESTAMP(:debut_audit, 'YYYY-MM-DD HH24:MI:SS.FF3')
 ORDER BY event_timestamp;
 
 PROMPT === Who, when, from where, with which statement
@@ -472,13 +694,32 @@ SELECT TO_CHAR(event_timestamp, 'YYYY-MM-DD HH24:MI:SS') AS event_time,
        dbusername, userhost, action_name, sql_text
 FROM unified_audit_trail
 WHERE unified_audit_policies LIKE 'POL\_SUPPRESSION%' ESCAPE '\'
-  AND event_timestamp > SYSTIMESTAMP - INTERVAL '10' MINUTE
+  AND event_timestamp >= TO_TIMESTAMP(:debut_audit, 'YYYY-MM-DD HH24:MI:SS.FF3')
 ORDER BY event_timestamp;
 SET FEEDBACK ON
 
+DECLARE
+    PROCEDURE exiger(p_politique IN VARCHAR2, p_minimum IN PLS_INTEGER) IS
+        v_count PLS_INTEGER;
+    BEGIN
+        SELECT COUNT(*) INTO v_count FROM unified_audit_trail
+        WHERE INSTR(unified_audit_policies, p_politique) > 0
+          AND event_timestamp >= TO_TIMESTAMP(:debut_audit, 'YYYY-MM-DD HH24:MI:SS.FF3');
+        DBMS_OUTPUT.PUT_LINE(p_politique || ' : ' || v_count || ' trace(s)');
+        IF v_count < p_minimum THEN
+            RAISE_APPLICATION_ERROR(-20118, 'Politique sans trace : ' || p_politique);
+        END IF;
+    END exiger;
+BEGIN
+    exiger('POL_SUPPRESSION_COMMANDES', 2);
+    exiger('POL_MODIFICATION_PRIX', 1);
+    exiger('POL_ECHECS_CONNEXION', 1);
+END;
+/
+
 PROMPT
 PROMPT ###########################################################
-PROMPT # 5. What auditing costs
+PROMPT # 6. What auditing costs
 PROMPT ###########################################################
 -- An insert into LIGNES_COMMANDE is NOT audited by the three policies above.
 -- A fourth policy is added here on purpose, to measure what auditing a
@@ -492,9 +733,8 @@ PROMPT ###########################################################
 -- The same 10 000 lines are inserted twice, over the same orders, without and
 -- then with the policy.
 --
--- Note for the performance measurements of part 3: when this script ends, the
--- three policies still enabled audit DELETE and UPDATE only. No INSERT and no
--- SELECT is audited, so the reference timings are not affected.
+-- The performance measurements of part 3 run before this script, so none of
+-- these policies is active while they are taken (see run_all.sql).
 
 VARIABLE v_lignes      NUMBER
 VARIABLE v_sans_audit  NUMBER
@@ -653,4 +893,3 @@ FROM audit_unified_enabled_policies
 WHERE policy_name LIKE 'POL\_%' ESCAPE '\'
 ORDER BY policy_name;
 SET FEEDBACK ON
-WHENEVER SQLERROR EXIT FAILURE ROLLBACK

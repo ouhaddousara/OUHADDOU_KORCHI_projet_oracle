@@ -32,10 +32,39 @@ SELECT id_categorie, nom
 FROM categories;
 
 -- Pseudonymised: the hash identifies a customer across queries without
--- disclosing the address. Region is kept for the optional VPD extension.
+-- disclosing the address. A plain hash of an e-mail can be reversed by hashing
+-- candidate addresses, so a random salt is mixed in. The salt lives in a package
+-- body, which a grantee of the view cannot read; written in the view itself it
+-- would show in ALL_VIEWS. It is drawn again at every run of this script, so the
+-- pseudonyms are stable until then only. Region is kept for the VPD extension.
+CREATE OR REPLACE PACKAGE pkg_pseudonyme AUTHID DEFINER AS
+    FUNCTION empreinte(p_valeur IN VARCHAR2) RETURN VARCHAR2;
+END pkg_pseudonyme;
+/
+
+DECLARE
+    v_sel VARCHAR2(64) := RAWTOHEX(DBMS_CRYPTO.RANDOMBYTES(32));
+BEGIN
+    EXECUTE IMMEDIATE
+        'CREATE OR REPLACE PACKAGE BODY commerce.pkg_pseudonyme AS
+             FUNCTION empreinte(p_valeur IN VARCHAR2) RETURN VARCHAR2 IS
+                 v_empreinte VARCHAR2(64);
+             BEGIN
+                 SELECT RAWTOHEX(STANDARD_HASH(''' || v_sel || ''' || p_valeur, ''SHA256''))
+                 INTO v_empreinte FROM dual;
+                 RETURN v_empreinte;
+             END empreinte;
+         END pkg_pseudonyme;';
+END;
+/
+
+SHOW ERRORS PACKAGE BODY pkg_pseudonyme
+
+-- The function runs with the rights of the view owner: the reporting role needs
+-- no privilege on the package.
 CREATE OR REPLACE VIEW v_clients_anonymes AS
 SELECT id_client,
-       RAWTOHEX(STANDARD_HASH(email, 'SHA256')) AS email_hash,
+       CAST(pkg_pseudonyme.empreinte(email) AS VARCHAR2(64)) AS email_hash,
        region
 FROM clients;
 
@@ -88,8 +117,10 @@ CREATE OR REPLACE PACKAGE BODY pkg_commande AS
         v_statut commandes.statut%TYPE;
     BEGIN
         BEGIN
+            -- Locked so that the status cannot change before the line is written.
             SELECT statut INTO v_statut
-            FROM commandes WHERE id_commande = p_id_commande;
+            FROM commandes WHERE id_commande = p_id_commande
+            FOR UPDATE;
         EXCEPTION
             WHEN NO_DATA_FOUND THEN
                 RAISE_APPLICATION_ERROR(-20002, 'Commande inconnue : ' || p_id_commande);
@@ -115,21 +146,51 @@ CREATE OR REPLACE PACKAGE BODY pkg_commande AS
         VALUES (p_id_commande, p_id_produit, p_quantite, v_prix);
     END ajouter_ligne;
 
+    -- Allowed transitions:
+    --   EN_ATTENTE -> PAYEE -> EXPEDIEE -> LIVREE
+    --   EN_ATTENTE or PAYEE -> ANNULEE
+    -- LIVREE and ANNULEE are final. An order without lines can only be cancelled.
     PROCEDURE changer_statut(p_id_commande IN NUMBER,
                              p_statut      IN VARCHAR2) IS
+        v_actuel commandes.statut%TYPE;
+        v_lignes PLS_INTEGER;
     BEGIN
         -- Checked here as well as by CK_COMMANDES_STATUT, to return a message
         -- the application can show instead of ORA-02290.
-        IF p_statut NOT IN ('EN_ATTENTE', 'PAYEE', 'EXPEDIEE', 'LIVREE', 'ANNULEE') THEN
+        IF p_statut IS NULL OR p_statut NOT IN
+           ('EN_ATTENTE', 'PAYEE', 'EXPEDIEE', 'LIVREE', 'ANNULEE') THEN
             RAISE_APPLICATION_ERROR(-20005, 'Statut invalide : ' || p_statut);
+        END IF;
+
+        BEGIN
+            SELECT statut INTO v_actuel
+            FROM commandes WHERE id_commande = p_id_commande
+            FOR UPDATE;
+        EXCEPTION
+            WHEN NO_DATA_FOUND THEN
+                RAISE_APPLICATION_ERROR(-20002, 'Commande inconnue : ' || p_id_commande);
+        END;
+
+        IF NOT (   (v_actuel = 'EN_ATTENTE' AND p_statut IN ('PAYEE', 'ANNULEE'))
+                OR (v_actuel = 'PAYEE'      AND p_statut IN ('EXPEDIEE', 'ANNULEE'))
+                OR (v_actuel = 'EXPEDIEE'   AND p_statut = 'LIVREE')) THEN
+            RAISE_APPLICATION_ERROR(-20006,
+                'Transition refusee : ' || v_actuel || ' -> ' || p_statut);
+        END IF;
+
+        IF p_statut <> 'ANNULEE' THEN
+            SELECT COUNT(*) INTO v_lignes
+            FROM lignes_commande WHERE id_commande = p_id_commande AND ROWNUM = 1;
+
+            IF v_lignes = 0 THEN
+                RAISE_APPLICATION_ERROR(-20007,
+                    'Commande ' || p_id_commande || ' sans ligne : statut ' ||
+                    p_statut || ' refuse');
+            END IF;
         END IF;
 
         UPDATE commandes SET statut = p_statut
         WHERE id_commande = p_id_commande;
-
-        IF SQL%ROWCOUNT = 0 THEN
-            RAISE_APPLICATION_ERROR(-20002, 'Commande inconnue : ' || p_id_commande);
-        END IF;
     END changer_statut;
 
 END pkg_commande;
@@ -199,13 +260,27 @@ BEGIN
 END;
 /
 
-CREATE USER app_operateur IDENTIFIED BY "&mdp_operateur"
-    DEFAULT TABLESPACE users TEMPORARY TABLESPACE temp;
+-- Each account is created inside a block: if CREATE USER fails, SQL*Plus would
+-- otherwise echo the statement, password included. Only the error code is kept.
+DECLARE
+    PROCEDURE creer(p_nom IN VARCHAR2, p_mot_de_passe IN VARCHAR2) IS
+    BEGIN
+        EXECUTE IMMEDIATE
+            'CREATE USER ' || p_nom || ' IDENTIFIED BY "' || p_mot_de_passe || '"' ||
+            ' DEFAULT TABLESPACE users TEMPORARY TABLESPACE temp';
+    EXCEPTION
+        WHEN OTHERS THEN
+            RAISE_APPLICATION_ERROR(-20110,
+                'Creation de ' || p_nom || ' refusee (erreur ' || SQLCODE || ')');
+    END creer;
+BEGIN
+    creer('app_operateur', '&mdp_operateur');
+    creer('app_reporting', '&mdp_reporting');
+END;
+/
+
 GRANT CREATE SESSION TO app_operateur;
 GRANT role_operateur TO app_operateur;
-
-CREATE USER app_reporting IDENTIFIED BY "&mdp_reporting"
-    DEFAULT TABLESPACE users TEMPORARY TABLESPACE temp;
 GRANT CREATE SESSION TO app_reporting;
 GRANT role_reporting TO app_reporting;
 

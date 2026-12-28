@@ -4,10 +4,11 @@
 -- copy out of the repository. Scripts 03 to 06 include it, so the test account
 -- passwords exist only on the machine that runs them.
 --
--- Password rules: at least 8 characters, letters and digits, and different
--- from the account name. PROFIL_APPLI enforces them from 05_securite.sql on.
--- Avoid the characters @ / " and spaces: SQL*Plus reads them as part of the
--- connect string, not of the password.
+-- Password rules: at least 8 characters, with a letter, a digit and a special
+-- character such as #, and different from the account name. PROFIL_APPLI
+-- enforces them (ORA12C_VERIFY_FUNCTION) from 05_securite.sql on.
+-- Avoid the characters @ / " ' and spaces: they break either the connect string
+-- or the statement that sets the password.
 SET DEFINE ON
 -- Never echo a substituted line: a password must not reach the output.
 SET VERIFY OFF
